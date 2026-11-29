@@ -133,13 +133,11 @@ O "app" do fluxo é a pasta `ana/`: PR que toca `ana/` passa pelo `ana-revisor`;
 | `CLAUDE.md` | Regras do repo para o agente | Mínimo que toda sessão precisa saber | O painel, a gramática das issues, o Oracle TST e a Global Health homolog | Leia uma vez. O roteamento fino está no `/ask-ana` |
 | `CONTEXT.md` | Glossário do programa | O Pedro, o hospital e o agente falam a mesma língua | Termos com definição e "evitar" | Consultar antes de nomear qualquer coisa nova |
 | `.claude/` | Skills e agentes, versionados | Quem clona recebe o fluxo inteiro | `skills/` (uma pasta por skill: o pipeline do fluxo e as próprias da Ana, como `/check`, `/bancada` e `/testes`) e `agents/` (`ana-implementador`, `ana-revisor`, `ana-corretor`, que a `/onda-enxuta` e o `/ship` disparam) | `/ask-ana` diz qual usar |
-| `.claude-plugin/` | Marketplace de mods do Claude Code | Instalar o mod da bancada com um comando | `marketplace.json` (`ana-mods`, que aponta para `mods/bancada`) | Ao instalar o painel da bancada ao vivo (ADR-0033) |
 | `.githooks/` | Hooks de git do repo | O plano grátis do GitHub não protege a `main` de repo privado | `pre-push`, que recusa push direto na `main` | Ligar uma vez com `git config core.hooksPath .githooks` |
 | `.github/` | CI e templates | Gates automáticos do `/ship` e formato único de issue e PR | `workflows/` (`ci.yml`, `lint-adr.yml`, `lint-skills.yml`, `higiene-issues.yml`), `ISSUE_TEMPLATE/` e o `PULL_REQUEST_TEMPLATE.md` | Não se edita no dia a dia |
 | `ana/` | O "app" do fluxo: a Ana | Tudo que define e prova o comportamento da Ana mora junto | `prompt/` (fonte do prompt e o `compilar.py`), `bancada/` (cenários, conversas e diagnósticos das baterias), `api-mv/` (dicionário do Oracle e scripts só de leitura da base TST e da Global Health homolog), `api-hospital/` (a API do app do hospital), `plataforma/` (achados e scripts da fazer.ai e do Chatwoot), `base-conhecimento/` (tabelas de negócio), `briefings/` e `workflows/` (era n8n, acervo) | Toda mudança aqui passa pelo `ana-revisor` |
 | `contrato/` | Contrato de Serviços Contínuos da VITTA TECH | O contrato sai de fonte versionada, não de documento solto | `fonte/` (o texto e os metadados), `gerado/` (PDF e HTML), `hospital/` (a versão revisada pelo jurídico), `legado/` (a versão anterior) e o `LEIA-ME.md` com o comando de publicar | Ao mexer no contrato |
 | `docs/` | Documentação viva | Ver a tabela abaixo | | |
-| `mods/` | Mods do Claude Code | O painel da bancada roda dentro do Claude Code | `bancada/` (hooks e testes do mod da bateria ao vivo) | Ao evoluir o painel da bancada |
 | `os/` | O que sobrou do antigo cockpit (o painel agora é o PedroOS) | Os JSON curados e o termômetro do `/check` ainda são lidos | `dados/` (os JSON que o `retrato/gerar.py` e a bancada leem) e `roadmap_github.py` (lê as issues pelo `gh`) | O `/check` mede por ele |
 | `pos-atendimento/` | Specs do agente de pós-atendimento | O próximo agente do hospital começa desenhado | Arquitetura analítica, templates da Meta e viabilidade do webchat | Quando o pós-atendimento entrar no roadmap |
 | `retrato/` | O Retrato da Ana, site estático para o diretor do hospital | O diretor vê o que a Ana faz sem abrir o repositório (ADR-0028) | `gerar.py` (grava `dados/retrato.json`), `index.html`, `assets/` e `curadoria.json` | `python3 retrato/gerar.py`; publicar é ato do Pedro |
@@ -198,8 +196,6 @@ docs/agents
 docs/onboarding
 docs/painel
 docs/spec
-mods
-mods/bancada
 os
 os/dados
 pos-atendimento

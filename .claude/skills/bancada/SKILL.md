@@ -1,15 +1,11 @@
 ---
 name: bancada
-description: Roda a bateria de cenarios da Ana (3 rodadas, uma por vez, em segundo plano) com a bancada ao vivo no painel, separa falha constante de intermitente e escreve o diagnostico versionado em ana/bancada/diagnosticos/. Use quando o Pedro disser "roda a bateria", "bateria 3x", "roda os cenarios", "diagnostico da bateria", "o que falhou na bateria", ou pedir para testar um prompt novo contra os cenarios.
+description: Roda a bateria de cenarios da Ana (3 rodadas, uma por vez, em segundo plano), separa falha constante de intermitente e escreve o diagnostico versionado em ana/bancada/diagnosticos/. Use quando o Pedro disser "roda a bateria", "bateria 3x", "roda os cenarios", "diagnostico da bateria", "o que falhou na bateria", ou pedir para testar um prompt novo contra os cenarios.
 ---
 
 # Bancada: o ritual da bateria
 
-A bancada de cenários prova, contra o canal real, o que a Ana fala. Este ritual roda a bateria três vezes, mostra tudo no painel da **bancada ao vivo** (ADR-0033) e termina com um diagnóstico versionado. Ele só lê e diagnostica: nenhuma escrita no prompt, na plataforma ou nos cenários. Quem muda o prompt é outra sessão, depois de ler o diagnóstico.
-
-## O painel
-
-O mod em `mods/bancada/` (instalado como `bancada@ana-mods`, marketplace de pasta em `.claude-plugin/marketplace.json`; carrega em toda sessão neste repo) desenha o painel, com duas abas. **Bateria** lê `ana/bancada/resultados/ao-vivo.jsonl`, que o `e2e.py` escreve a cada acontecimento, e abre sozinha quando uma bateria começa. **Testes** é a mesa de testes: o relatório por capacidade (`relatorio.py --json`) numa lista com cursor, o detalhe do cenário sob o cursor, os buracos de cobertura; é a abertura da skill `/testes`, pela ferramenta `mcp__bancada__abrir_testes`. Nada abre ao iniciar a sessão. Comandos do Pedro: `/painel` abre na aba Bateria, `/painel testes` abre na mesa de testes, `/painel rodar <args do e2e.py>` roda uma rodada por dentro, `/painel parar` encerra. Teclas (depois de clicar no painel ou abrir com `/painel`): `b`/`t` trocam de aba; na Bateria `j`/`k` navegam, `f` volta a seguir o cenário que roda, `x` filtra só falhas, `u`/`d` rolam; na mesa de testes `j`/`k` movem o cursor, `p` só problemas, `a` roda a raia, `h` mostra os buracos, `u`/`d` rolam o detalhe, `r` atualiza. Clicar num cenário, em qualquer aba, mostra o detalhe dele. O painel é só visor: nada sai dele para o chat; o Pedro pede o que quer no prompt, em linguagem natural. Na Bateria, enquanto segue o cenário que roda, a conversa gruda no fim e a mensagem nova aparece na hora. Esc devolve o teclado ao prompt. O painel encosta à direita do transcript só no modo tela cheia do Claude Code (`/tui fullscreen`, que reinicia e retoma a sessão); no modo normal ele aparece em cima do prompt. Terminal com menos de 144 colunas: o painel espera o `/painel`. Depois de mexer no mod, `/reload-plugins` recarrega.
+A bancada de cenários prova, contra o canal real, o que a Ana fala. Este ritual roda a bateria três vezes e termina com um diagnóstico versionado. Ele só lê e diagnostica: nenhuma escrita no prompt, na plataforma ou nos cenários. Quem muda o prompt é outra sessão, depois de ler o diagnóstico.
 
 ## Passos
 
@@ -21,7 +17,7 @@ O mod em `mods/bancada/` (instalado como `bancada@ana-mods`, marketplace de past
    python3 ana/bancada/e2e.py cenarios/capacidades.json --bateria <nome> --rodada 1
    ```
 
-   O runner grava `resultados/bateria-<nome>-rodada1.log`, copia as conversas para `resultados/conversas-<nome>-rodada1/` e anota a janela em `resultados/janelas-<nome>.txt`. Uma bateria completa leva uns 20 minutos. Enquanto roda, você pode ler o painel, o log ou a conversa gravada de um cenário que já terminou; o Pedro navega o painel.
+   O runner grava `resultados/bateria-<nome>-rodada1.log`, copia as conversas para `resultados/conversas-<nome>-rodada1/` e anota a janela em `resultados/janelas-<nome>.txt`. Uma bateria completa leva uns 20 minutos. Enquanto roda, você pode ler o log ou a conversa gravada de um cenário que já terminou.
 
 3. **Rodadas 2 e 3.** Só depois que a anterior terminou (a notificação do Bash chega). Mesma linha, `--rodada 2` e `--rodada 3`. Pronto quando `janelas-<nome>.txt` tem três linhas "fim" com placar.
 

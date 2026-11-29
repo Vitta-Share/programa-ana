@@ -16,7 +16,6 @@ Localização: `./`
 ana/
 contrato/
 docs/
-mods/
 os/
 pos-atendimento/
 retrato/
@@ -127,17 +126,6 @@ painel/
 spec/
 ├── deploy/
 └── snapshots/
-```
-
-## mods/
-
-Localização: `mods/`
-
-```
-bancada/
-├── .claude-plugin/
-├── hooks/
-└── types/
 ```
 
 ## os/
