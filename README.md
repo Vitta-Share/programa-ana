@@ -171,7 +171,6 @@ Toda pasta de nível 1 e 2 que o git conhece precisa estar aqui. Pasta nova no r
 .claude
 .claude/agents
 .claude/skills
-.claude-plugin
 .githooks
 .github
 .github/ISSUE_TEMPLATE
