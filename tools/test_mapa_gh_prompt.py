@@ -120,7 +120,7 @@ def test_cada_ferramenta_da_global_health_citada_aponta_para_a_capacidade_certa(
 
 def test_saida_do_prompt_passa_pela_trava_contra_cpf_telefone_e_token(tmp_path):
     for arquivo in PROMPT.iterdir():
-        if arquivo.suffix in (".py", ".md"):
+        if arquivo.suffix == ".md":
             shutil.copy(arquivo, tmp_path / arquivo.name)
     token = "tok-falso-92-abcdef"
     vazado = ("\n\n## Dados vazados\n\nCPF 66301102770, de novo 663.011.027-70, "

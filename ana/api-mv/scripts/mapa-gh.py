@@ -585,12 +585,14 @@ def pasta_prompt():
 
 
 def prompt_com_p6(pasta):
-    """O compilado com os trechos @gated:P6 dos blocos-fonte, ainda marcados."""
+    """O compilado com os trechos @gated:P6 dos blocos-fonte, ainda marcados. O compilador e sempre
+    o do repositorio; GH_MAPA_PROMPT so troca a pasta dos .md (os testes), nunca roda codigo de fora."""
     import importlib.util
     sys.dont_write_bytecode = True
-    spec = importlib.util.spec_from_file_location("compilar_prompt", pasta / "compilar.py")
+    spec = importlib.util.spec_from_file_location("compilar_prompt", RAIZ / "ana" / "prompt" / "compilar.py")
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
+    modulo.AQUI = pasta
     return modulo.compilar(True)
 
 
