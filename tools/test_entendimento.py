@@ -159,6 +159,45 @@ def test_gerador_leva_o_prompt_com_versao_e_todos_os_titulos(tmp_path):
     ]
 
 
+def test_ferramenta_citada_leva_ao_no_do_mapa_e_o_no_volta_a_secao(tmp_path):
+    proc, arquivo = gerar(tmp_path, mapa_de_exemplo())
+    assert proc.returncode == 0, proc.stderr
+    doc = json.loads(arquivo.read_text(encoding="utf-8"))
+    html = {s["ancora"]: s["html"] for s in doc["prompt"]["secoes"]}
+
+    assert ('<a class="ferramenta" href="#mapa/convenios" data-cap="convenios">consultar_convenios_agenda</a>'
+            in html["3-2-verificar-cobertura"])
+    final = html["2-5-finalizacao-do-agendamento"]
+    assert 'href="#mapa/listar_agendamentos" data-cap="listar_agendamentos">listar_agendamentos</a>' in final
+    assert 'href="#mapa/agendar" data-cap="agendar">agendar_horario</a>' in final
+    assert final.count('class="ferramenta"') == 2
+
+    caps = doc["capacidades"]
+    assert caps["convenios"]["secoes_prompt"] == [{"ancora": "3-2-verificar-cobertura",
+                                                   "titulo": "3.2 Verificar cobertura"}]
+    assert caps["agendar"]["secoes_prompt"] == [{"ancora": "2-5-finalizacao-do-agendamento",
+                                                 "titulo": "2.5 Finalização do agendamento"}]
+    assert caps["pessoa_por_cpf"]["secoes_prompt"] == []
+
+
+def test_secao_do_prompt_vira_html_legivel(tmp_path):
+    """Lista, negrito, código e tabela do Markdown aparecem como no Obsidian, com o texto escapado."""
+    prompt = prompt_de_exemplo()
+    prompt["secoes"][0]["markdown"] += "\n\n> Nota <b>crua</b> & solta.\n\n```\nnome: 2 palavras\n```\n\n---"
+    proc, arquivo = gerar(tmp_path, mapa_de_exemplo(), prompt)
+    assert proc.returncode == 0, proc.stderr
+    html = {s["ancora"]: s["html"] for s in json.loads(arquivo.read_text(encoding="utf-8"))["prompt"]["secoes"]}
+
+    regras = html["regras-globais"]
+    assert regras.startswith("<ol><li><strong>Urgência primeiro.</strong> Nunca diagnosticar.</li>"
+                             "<li>Uma pergunta por mensagem.</li></ol>")
+    assert "<blockquote><p>Nota &lt;b&gt;crua&lt;/b&gt; &amp; solta.</p></blockquote>" in regras
+    assert regras.endswith("<pre><code>nome: 2 palavras</code></pre><hr>")
+    assert "<table><thead><tr><th>Etapa</th><th>Quando</th></tr></thead>" in html["3-2-verificar-cobertura"]
+    assert "<tr><td>NOVO CONTATO</td><td>Primeiro contato</td></tr>" in html["3-2-verificar-cobertura"]
+    assert html["2-5-finalizacao-do-agendamento"].startswith("<ul><li>PASSO F2: conferir com <code>")
+
+
 TOKEN_DO_ENV = "tok-segredo-95-abcdef123"
 
 PROIBIDOS = [
