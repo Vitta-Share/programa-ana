@@ -8,6 +8,7 @@ com uma saída de exemplo do `mapa` num arquivo. Nada aqui fala com a Global Hea
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import re
 import subprocess
@@ -18,6 +19,9 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parent.parent
 GERADOR = RAIZ / "entendimento" / "gerar.py"
+_spec = importlib.util.spec_from_file_location("entendimento_gerar", GERADOR)
+trava = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(trava)
 
 
 def capacidade(cap_id, caminho, cor, estado, pedido=None, tipo="leitura"):
@@ -190,7 +194,7 @@ def test_pagina_nao_faz_chamada_de_rede():
 def test_pagina_sem_travessao():
     for arq in ARQUIVOS_DA_PAGINA:
         texto = arq.read_text(encoding="utf-8")
-        assert "—" not in texto and "–" not in texto, arq.relative_to(RAIZ)
+        assert "\u2014" not in texto and "\u2013" not in texto, arq.relative_to(RAIZ)
 
 
 def test_dados_gravados_passam_pela_trava(tmp_path):
@@ -199,3 +203,4 @@ def test_dados_gravados_passam_pela_trava(tmp_path):
     assert [c["id"] for c in doc["cadeias"]] == ["A", "B", "C", "D", "E", "F"]
     js = (PAGINA / "dados" / "entendimento.js").read_text(encoding="utf-8")
     assert json.loads(js.removeprefix("window.ENTENDIMENTO = ").rstrip().rstrip(";")) == doc
+    assert trava.varrer(doc) == []
