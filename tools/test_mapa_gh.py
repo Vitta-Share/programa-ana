@@ -562,7 +562,7 @@ def test_rodada_com_tudo_travado_termina_no_prazo_e_registra_fora_do_ar(gh, hist
 PRODUCAO = "https://whatsapp.agenda.globalhealth.mv/rest/whatsapp"
 
 
-@pytest.mark.parametrize("uso", [("testar", "especialidades"), ("rodada",)])
+@pytest.mark.parametrize("uso", [("testar", "especialidades"), ("rodada",), ("cadeia", "D")])
 def test_endereco_de_producao_e_recusado_sem_tocar_o_historico(uso, historico):
     saida(rodar("mapa", historico=historico))
     antes = historico.read_text()
@@ -738,3 +738,204 @@ def test_estudos_saem_em_trechos_com_titulo_e_a_lista_do_que_falta_cadastrar(his
         assert item["onde"] in ("SoulMV", "Painel GH", "SoulMV e Painel GH")
         assert cap(mapa, item["capacidade"])["ultimo_estado"]["cor"] in ("amarelo", "vermelho")
     assert falta["agendar"]["onde"] == "SoulMV"
+
+
+# Issue #91: o uso `cadeia <A-F>` roda uma cadeia elo a elo, sem tocar o Histórico (ADR-0038).
+
+CADEIA_D = ["especialidades", "prestadores", "convenios", "planos", "horarios", "instrucoes_horario",
+            "tipos_consulta", "agendar"]
+
+
+def test_cadeia_d_passa_o_id_da_especialidade_adiante_e_devolve_um_resultado_por_elo(gh, historico):
+    gh.rotas["GET /horarios/68754/instrucoes"] = (200, {"instrucoes": "Chegar 15 minutos antes"}, 0)
+
+    r = rodar("cadeia", "D", base=gh.base, historico=historico)
+    assert r.returncode == 0, r.stderr
+    res = saida(r)
+
+    assert res["cadeia"] == "D" and res["nome"] == "Agendar consulta"
+    assert res["parou_em"] is None and res["motivo"] is None
+    assert [e["capacidade"] for e in res["elos"]] == CADEIA_D
+    for elo in res["elos"]:
+        assert {"capacidade", "chamada", "estado", "cor", "status", "tempo_ms", "contagem", "nomes",
+                "faltou"} <= set(elo), elo["capacidade"]
+    assert [e["estado"] for e in res["elos"][:-1]] == ["ok"] * 7
+    assert res["elos"][0]["nomes"] == ["Consulta Cardiologica"]
+    for caminho in ("/prestadores", "/convenios", "/agendas/v2", "/horarios/68754/instrucoes"):
+        assert pedidos_de(gh, caminho)[0][2]["idItemAgendamento"] == ["1843"], caminho
+    assert res["elos"][2]["especialidade_da_cadeia"] == "Consulta Cardiologica"
+
+
+def test_cadeia_para_no_primeiro_elo_vazio_e_diz_qual_e_por_que(gh, historico):
+    gh.rotas["GET /agendas/v2"] = (200, {"diasPesquisados": 14, "agendas": []}, 0)
+
+    r = rodar("cadeia", "D", base=gh.base, historico=historico)
+    assert r.returncode == 0, r.stderr
+    res = saida(r)
+
+    assert res["parou_em"] == "horarios"
+    assert res["motivo"] == "nenhum horário livre nos próximos 14 dias"
+    assert [e["capacidade"] for e in res["elos"]] == CADEIA_D[:5]
+    assert res["elos"][-1]["estado"] == "vazio" and res["elos"][-1]["cor"] == "amarelo"
+    assert not pedidos_de(gh, "/consultas/tipos") and not pedidos_de(gh, "/horarios/68754/instrucoes")
+
+
+def test_cadeia_para_no_primeiro_elo_com_erro(gh, historico):
+    res = saida(rodar("cadeia", "D", base=gh.base, historico=historico))
+
+    assert res["parou_em"] == "instrucoes_horario"
+    assert res["motivo"] == "Erro interno"
+    assert res["elos"][-1]["estado"] == "erro" and res["elos"][-1]["status"] == 500
+    assert not pedidos_de(gh, "/consultas/tipos")
+
+
+def test_elo_de_escrita_no_meio_da_cadeia_nao_e_chamado_e_sai_bloqueado(gh, historico):
+    r = rodar("cadeia", "A", base=gh.base, historico=historico)
+    assert r.returncode == 0, r.stderr
+    res = saida(r)
+
+    assert [e["capacidade"] for e in res["elos"]] == [
+        "pessoa_por_cpf", "cadastrar_paciente", "pessoa_por_telefone", "listar_agendamentos"]
+    cadastro = res["elos"][1]
+    assert cadastro["estado"] == "bloqueado" and cadastro["cor"] == "cinza"
+    assert "escrita" in cadastro["faltou"]
+    assert cadastro["chamada"] == "POST /pessoas"
+    # a cadeia segue depois da escrita: a busca por telefone roda
+    assert res["elos"][2]["estado"] == "ok"
+    assert all(m == "GET" for m, _, _, _ in gh.pedidos)
+    assert res["parou_em"] == "listar_agendamentos"  # a sonda não tem agendamento na Global Health falsa
+
+
+def test_historico_nao_muda_depois_de_uma_cadeia(gh, historico, tmp_path):
+    saida(rodar("mapa", historico=historico))
+    antes = historico.read_text()
+    gh.rotas["GET /horarios/68754/instrucoes"] = (200, {"instrucoes": "Chegar 15 minutos antes"}, 0)
+
+    assert rodar("cadeia", "D", base=gh.base, historico=historico).returncode == 0
+    assert historico.read_text() == antes
+
+    novo = tmp_path / "sem-historico" / "ana.jsonl"
+    assert rodar("cadeia", "B", base=gh.base, historico=novo).returncode == 0
+    assert not novo.exists()
+
+
+def test_cadeia_que_nao_existe_e_recusada_com_erro_claro(gh, historico):
+    r = rodar("cadeia", "Z", base=gh.base, historico=historico)
+    assert r.returncode == 2
+    res = saida(r)
+    assert res["erro"] == "cadeia desconhecida: Z"
+    assert res["cadeias"] == ["A", "B", "C", "D", "E", "F"]
+    assert gh.pedidos == []
+
+    sem_letra = rodar("cadeia", base=gh.base, historico=historico)
+    assert sem_letra.returncode == 2 and "cadeia <A-F>" in saida(sem_letra)["erro"]
+
+
+# Achado de 01/12/2026: a rodada pegou Alergologia, a primeira especialidade, que não tem convênio,
+# e a cadeia de consulta inteira ficou cinza. Cadeia e rodada usam a primeira que tem convênio.
+
+CONVENIOS_CHEIOS = (200, lista({"id": 8, "nome": "Unimed Do Brasil", "particular": False, "ordem": 1},
+                               {"id": 3, "nome": "Particular", "particular": True, "ordem": 2}), 0)
+
+
+def duas_especialidades_a_primeira_sem_convenio(gh):
+    gh.rotas["GET /consultas"] = (200, lista({"id": 1999, "nome": "Consulta Alergologista", "bloqueado": False,
+                                              "ordem": 1},
+                                             {"id": 2001, "nome": "Consulta Dermatologica", "bloqueado": False,
+                                              "ordem": 2}), 0)
+    gh.rotas.pop("GET /convenios")
+    gh.rotas_por_query = {("GET /convenios", "1999"): (200, lista(), 0),
+                          ("GET /convenios", "2001"): CONVENIOS_CHEIOS}
+
+
+def test_cadeia_monta_a_primeira_especialidade_que_tem_convenio_e_diz_qual(gh, historico):
+    duas_especialidades_a_primeira_sem_convenio(gh)
+
+    res = saida(rodar("cadeia", "C", base=gh.base, historico=historico))
+
+    convenios = next(e for e in res["elos"] if e["capacidade"] == "convenios")
+    assert convenios["estado"] == "ok" and convenios["contagem"] == 2
+    assert convenios["especialidade_da_cadeia"] == "Consulta Dermatologica"
+    assert pedidos_de(gh, "/convenios/3/planos")[0][2]["idItemAgendamento"] == ["2001"]
+
+
+def test_sem_especialidade_com_convenio_a_cadeia_para_no_elo_de_convenio(gh, historico):
+    duas_especialidades_a_primeira_sem_convenio(gh)
+    gh.rotas_por_query[("GET /convenios", "2001")] = (200, lista(), 0)
+
+    res = saida(rodar("cadeia", "D", base=gh.base, historico=historico))
+
+    assert res["parou_em"] == "convenios"
+    assert res["motivo"] == "nenhuma especialidade publicada tem convênio"
+    assert res["elos"][-1]["especialidade_da_cadeia"] is None
+    assert not pedidos_de(gh, "/agendas/v2")
+
+
+def test_rodada_usa_a_mesma_escolha_da_especialidade_com_convenio(gh, historico):
+    duas_especialidades_a_primeira_sem_convenio(gh)  # as duas têm médico publicado
+
+    execucao = saida(rodar("rodada", base=gh.base, historico=historico))["execucao"]
+
+    assert execucao["numeros"]["especialidade_da_cadeia"] == "Consulta Dermatologica"
+    assert execucao["numeros"]["convenios"] == 2
+    assert execucao["ids"]["idItemAgendamento"] == 2001
+    assert pedidos_de(gh, "/agendas/v2")[0][2]["idItemAgendamento"] == ["2001"]
+
+
+# Revisão do PR #102: cada elo roda antes as leituras de que depende (as do `cadeia_ate`),
+# marcadas como preparo. E e F não têm a busca por CPF, e a E não monta o idHorario.
+
+
+def global_health_cheia(gh):
+    gh.rotas["GET /horarios/68754/instrucoes"] = (200, {"instrucoes": "Chegar 15 minutos antes"}, 0)
+    gh.rotas["POST /anexos/agendamento"] = (200, [{"id": 4, "nome": "Pedido médico"}], 0)
+    gh.rotas["GET /exames"] = (200, lista({"id": 3001, "nome": "Ecocardiograma", "bloqueado": False}), 0)
+    gh.rotas["GET /exames/perguntas"] = (200, lista({"id": 1, "descricao": "Está em jejum?"}), 0)
+    gh.rotas["GET /exames/instrucaoGeral"] = (200, {"instrucoes": "Trazer exames anteriores"}, 0)
+    gh.rotas["GET /agendamentos"] = (200, lista({"id": 11191, "especialidadeExame": "CARDIOLOGIA"}), 0)
+    gh.rotas["GET /agendamentos/11191"] = (200, {"id": 11191, "especialidadeExame": "CARDIOLOGIA"}, 0)
+
+
+def test_cadeia_e_roda_a_busca_por_cpf_e_o_horario_antes_e_chega_ao_fim_das_leituras(gh, historico):
+    global_health_cheia(gh)
+
+    r = rodar("cadeia", "E", base=gh.base, historico=historico)
+    assert r.returncode == 0, r.stderr
+    res = saida(r)
+
+    assert res["parou_em"] is None and res["motivo"] is None
+    da_cadeia = [e for e in res["elos"] if not e.get("preparo")]
+    assert [e["capacidade"] for e in da_cadeia] == [
+        "exames", "perguntas_exame", "instrucao_geral_exame", "anexos_exigidos", "enviar_anexo", "agendar"]
+    assert [e["estado"] for e in da_cadeia[:4]] == ["ok"] * 4
+    preparo = [e["capacidade"] for e in res["elos"] if e.get("preparo")]
+    assert "pessoa_por_cpf" in preparo and "horarios" in preparo
+    assert pedidos_de(gh, "/exames/perguntas")[0][2]["cpf"] == [CPF_SONDA]
+    assert pedidos_de(gh, "/anexos/agendamento")
+    assert all(m == "GET" or c == "/anexos/agendamento" for m, c, _, _ in gh.pedidos)
+
+
+def test_cadeia_f_roda_a_busca_por_cpf_antes_e_chega_ao_fim_das_leituras(gh, historico):
+    global_health_cheia(gh)
+
+    r = rodar("cadeia", "F", base=gh.base, historico=historico)
+    assert r.returncode == 0, r.stderr
+    res = saida(r)
+
+    assert res["parou_em"] is None and res["motivo"] is None
+    assert [e["capacidade"] for e in res["elos"]] == [
+        "pessoa_por_cpf", "listar_agendamentos", "detalhe_agendamento", "reagendar", "cancelar"]
+    assert res["elos"][0]["preparo"] is True
+    assert [e["estado"] for e in res["elos"][:3]] == ["ok"] * 3
+    assert pedidos_de(gh, "/agendamentos/11191")
+    assert all(m == "GET" for m, _, _, _ in gh.pedidos)
+
+
+def test_preparo_sem_sonda_diz_que_a_busca_por_cpf_rodou_e_nao_achou(gh, historico):
+    gh.rotas["GET /pessoas"] = (200, {}, 0)
+
+    res = saida(rodar("cadeia", "F", base=gh.base, historico=historico))
+
+    assert res["elos"][0]["capacidade"] == "pessoa_por_cpf" and res["elos"][0]["estado"] == "vazio"
+    assert res["parou_em"] == "listar_agendamentos"
+    assert pedidos_de(gh, "/pessoas")  # o motivo "a busca por CPF não achou" agora é verdade

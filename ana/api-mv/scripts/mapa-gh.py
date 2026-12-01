@@ -5,6 +5,7 @@ Uso (saida sempre em JSON):
   python3 ana/api-mv/scripts/mapa-gh.py mapa                  # catalogo + ultimo estado + Historico
   python3 ana/api-mv/scripts/mapa-gh.py testar <capacidade>   # uma leitura ao vivo, resumida
   python3 ana/api-mv/scripts/mapa-gh.py rodada [--quem botao]  # todas as leituras, grava uma Execucao
+  python3 ana/api-mv/scripts/mapa-gh.py cadeia <A-F>          # uma cadeia elo a elo, sem gravar nada
   python3 ana/api-mv/scripts/mapa-gh.py prompt                # o prompt em secoes, ligado as capacidades
 
 O catalogo curado mora em ana/api-mv/mapa-gh.json. O Historico mora no estado local do
@@ -312,13 +313,24 @@ def escolher_convenio(convenios):
 
 
 def l_convenios(gh, ctx):
-    if not ctx.get("idItemAgendamento"):
+    """A cadeia segue pela primeira especialidade que tem convenio (as com medico publicado antes):
+    a primeira da lista pode nao ter nenhum e deixar a cadeia de consulta inteira cinza."""
+    if not ctx.get("especialidades"):
         return bloqueado("sem especialidade publicada")
-    resp = gh.chamar("GET", "/convenios", {"idItemAgendamento": ctx["idItemAgendamento"], "size": 100})
-    res = resumir(resp, vazio="nenhum convênio para a especialidade")
-    if res["estado"] == "ok":
-        ctx["idConvenio"] = escolher_convenio(itens(resp[1]))["id"]
-    return res
+    medicos = ctx.get("medicos_por_especialidade") or {}
+    ms = 0
+    for esp in sorted(ctx["especialidades"], key=lambda e: not medicos.get(e["nome"])):
+        resp = gh.chamar("GET", "/convenios", {"idItemAgendamento": esp["id"], "size": 100})
+        res = resumir(resp, vazio="nenhum convênio para a especialidade")
+        if res["estado"] in ("erro", "fora_do_ar"):
+            return res
+        ms += res["tempo_ms"]
+        if res["estado"] == "ok":
+            ctx.update(idItemAgendamento=esp["id"], especialidade_da_cadeia=esp["nome"],
+                       idConvenio=escolher_convenio(itens(resp[1]))["id"])
+            return {**res, "tempo_ms": ms, "especialidade_da_cadeia": esp["nome"]}
+    return resultado("vazio", 200, ms, 0, faltou="nenhuma especialidade publicada tem convênio",
+                     especialidade_da_cadeia=None)
 
 
 def l_planos(gh, ctx):
@@ -656,6 +668,37 @@ def cmd_testar(cap_id):
             "ids": ids_da_cadeia(ctx)})
 
 
+def cmd_cadeia(cadeia_id):
+    """Os elos da cadeia em ordem, com os ids passando adiante; para no primeiro que nao veio ok.
+    Antes de cada leitura rodam as de que ela depende (as do cadeia_ate) e que a cadeia nao tem,
+    como elos de preparo: as cadeias E e F nao tem a busca por CPF, e a E nao monta o idHorario."""
+    cat = catalogo()
+    cadeia = next((c for c in cat["cadeias"] if c["id"] == cadeia_id.upper()), None)
+    if cadeia is None:
+        emitir({"erro": f"cadeia desconhecida: {cadeia_id}", "cadeias": [c["id"] for c in cat["cadeias"]]}, 2)
+    caps = {c["id"]: c for c in cat["capacidades"]}
+    gh, ctx, elos, parou_em, motivo, rodadas = GH(), {}, [], None, None, set()
+    for cap_id in cadeia["capacidades"]:
+        if caps[cap_id]["tipo"] == "escrita":
+            res = bloqueado("escrita não roda pelo Mapa: o elo não é chamado")
+        else:
+            for dep in cadeia_ate(cap_id)[:-1]:
+                if dep not in rodadas:
+                    rodadas.add(dep)
+                    prep = LEITURAS[dep][0](gh, ctx)
+                    elos.append({"capacidade": dep, "chamada": caps[dep]["chamada"], **prep,
+                                 "cor": CORES[prep["estado"]], "ids": ids_da_cadeia(ctx), "preparo": True})
+            rodadas.add(cap_id)
+            res = LEITURAS[cap_id][0](gh, ctx)
+        elos.append({"capacidade": cap_id, "chamada": caps[cap_id]["chamada"], **res,
+                     "cor": CORES[res["estado"]], "ids": ids_da_cadeia(ctx)})
+        if caps[cap_id]["tipo"] == "leitura" and res["estado"] != "ok":
+            parou_em, motivo = cap_id, res["faltou"]
+            break
+    emitir({"cadeia": cadeia["id"], "nome": cadeia["nome"], "parou_em": parou_em, "motivo": motivo,
+            "elos": elos})
+
+
 def contagem(resultados, cap):
     res = resultados.get(cap) or {}
     return res.get("contagem") if res.get("estado") in ("ok", "vazio") else None
@@ -797,9 +840,11 @@ def main(argv):
             if quem not in ("botao", "sessao"):
                 raise Recusa("--quem aceita botao ou sessao")
             cmd_rodada(quem)
+        if argv[:1] == ["cadeia"] and len(argv) == 2:
+            cmd_cadeia(argv[1])
     except Recusa as e:
         emitir({"erro": str(e)}, 2)
-    emitir({"erro": "uso: mapa | testar <capacidade> | rodada [--quem botao|sessao] | prompt"}, 2)
+    emitir({"erro": "uso: mapa | testar <capacidade> | rodada [--quem botao|sessao] | cadeia <A-F> | prompt"}, 2)
 
 
 if __name__ == "__main__":
