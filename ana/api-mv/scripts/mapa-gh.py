@@ -11,6 +11,7 @@ O catalogo curado mora em ana/api-mv/mapa-gh.json. O Historico mora no estado lo
 PedroOS (${PEDROOS_GLOBAL_HEALTH:-~/.pedroos/global-health/ana.jsonl}), uma Execucao por linha.
 Le GH_TOKEN_HOMOLOG do .env da raiz do repo, como o smoke-gh.py. Escrita (agendar, reagendar,
 cancelar, cadastrar, carteiras) nunca roda daqui. Producao e recusada.
+O `mapa` le o card de cada capacidade no GitHub pelo gh (prazo em MAPA_GITHUB_PRAZO, padrao 8 s).
 """
 import json
 import os
@@ -505,7 +506,7 @@ def rodar_leituras(gh, caps):
 
 
 RAIZ = Path(__file__).resolve().parents[3]
-TRAVESSAO = re.compile(r"\s*[–—]\s*")
+TRAVESSAO = re.compile(r"\s*[\u2013\u2014]\s*")
 
 
 def ler_card(card, prazo):

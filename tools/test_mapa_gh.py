@@ -677,14 +677,14 @@ def test_capacidade_com_card_traz_envio_dias_e_cobranca(github_falso, historico)
 
 
 def test_cobranca_nao_tem_travessao_nem_dado_de_paciente(github_falso, historico):
-    titulo = (f"Perguntar ao TI do hospital: agenda da sonda {CPF_SONDA} — telefone "
-              f"{TELEFONE_SONDA} – CPF 663.011.027-70")
+    titulo = (f"Perguntar ao TI do hospital: agenda da sonda {CPF_SONDA} \u2014 telefone "
+              f"{TELEFONE_SONDA} \u2013 CPF 663.011.027-70")
     github_falso({"5": {"number": 5, "state": "OPEN", "title": titulo, "body": COMUNICACAO_5}})
     mapa = saida(rodar("mapa", historico=historico))
 
     cobranca = cap(mapa, "exames")["pedido"]["cobranca"]
     assert "agenda da sonda" in cobranca  # a varredura olha uma cobrança que tem o assunto
-    assert "—" not in cobranca and "–" not in cobranca
+    assert "\u2014" not in cobranca and "\u2013" not in cobranca
     assert not varrer(cobranca), varrer(cobranca)
 
 
