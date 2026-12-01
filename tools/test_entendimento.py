@@ -246,6 +246,30 @@ def test_gerador_aceita_o_vocabulario_da_api_sem_segredo(tmp_path):
     assert "token inválido" in arquivo.read_text(encoding="utf-8")
 
 
+def test_travessao_do_prompt_vai_escapado_nos_dados(tmp_path):
+    """O prompt cita as colunas do kanban como estão na plataforma, com travessão: o dado fica igual,
+    mas o arquivo publicado leva o escape, e o lint de travessão do CI continua valendo na pasta."""
+    prompt = prompt_de_exemplo()
+    prompt["secoes"][1]["markdown"] += "\n| EM ATENDIMENTO \u2014 ANA | Iniciou \u2013 já |"
+    proc, arquivo = gerar(tmp_path, mapa_de_exemplo(), prompt)
+    assert proc.returncode == 0, proc.stderr
+    for gravado in (arquivo, arquivo.with_suffix(".js")):
+        bruto = gravado.read_text(encoding="utf-8")
+        assert "\u2014" not in bruto and "\u2013" not in bruto, gravado.name
+    secao = json.loads(arquivo.read_text(encoding="utf-8"))["prompt"]["secoes"][1]["html"]
+    assert "<td>EM ATENDIMENTO \u2014 ANA</td><td>Iniciou \u2013 já</td>" in secao
+
+
+def test_gerador_recusa_segredo_no_prompt(tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN_HOMOLOG", TOKEN_DO_ENV)
+    prompt = prompt_de_exemplo()
+    prompt["secoes"][2]["markdown"] += "\n- Header: " + TOKEN_DO_ENV
+    proc, arquivo = gerar(tmp_path, mapa_de_exemplo(), prompt)
+    assert proc.returncode == 3, proc.stdout + proc.stderr
+    assert "/prompt/secoes[2]/html" in proc.stderr
+    assert not arquivo.exists()
+
+
 PAGINA = RAIZ / "entendimento"
 ARQUIVOS_DA_PAGINA = sorted(p for p in PAGINA.rglob("*") if p.suffix in (".html", ".css", ".js", ".json"))
 CHAMADA_DE_REDE = re.compile(r"\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\bimport\s*\(|"

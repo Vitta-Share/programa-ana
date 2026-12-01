@@ -250,7 +250,10 @@ def montar(mapa, prompt):
 
 
 def gravar(doc, saida):
+    # O prompt cita as colunas do kanban com travessão, como estão na plataforma: o texto fica igual
+    # e o arquivo leva o escape do JSON, para o lint de travessão continuar valendo na pasta.
     serializado = json.dumps(doc, ensure_ascii=False, indent=1)
+    serializado = serializado.replace("\u2014", "\\u2014").replace("\u2013", "\\u2013")
     saida.mkdir(parents=True, exist_ok=True)
     (saida / "entendimento.json").write_text(serializado + "\n", encoding="utf-8")
     (saida / "entendimento.js").write_text("window.ENTENDIMENTO = " + serializado + ";\n", encoding="utf-8")
