@@ -880,3 +880,62 @@ def test_rodada_usa_a_mesma_escolha_da_especialidade_com_convenio(gh, historico)
     assert execucao["numeros"]["convenios"] == 2
     assert execucao["ids"]["idItemAgendamento"] == 2001
     assert pedidos_de(gh, "/agendas/v2")[0][2]["idItemAgendamento"] == ["2001"]
+
+
+# Revisão do PR #102: cada elo roda antes as leituras de que depende (as do `cadeia_ate`),
+# marcadas como preparo. E e F não têm a busca por CPF, e a E não monta o idHorario.
+
+
+def global_health_cheia(gh):
+    gh.rotas["GET /horarios/68754/instrucoes"] = (200, {"instrucoes": "Chegar 15 minutos antes"}, 0)
+    gh.rotas["POST /anexos/agendamento"] = (200, [{"id": 4, "nome": "Pedido médico"}], 0)
+    gh.rotas["GET /exames"] = (200, lista({"id": 3001, "nome": "Ecocardiograma", "bloqueado": False}), 0)
+    gh.rotas["GET /exames/perguntas"] = (200, lista({"id": 1, "descricao": "Está em jejum?"}), 0)
+    gh.rotas["GET /exames/instrucaoGeral"] = (200, {"instrucoes": "Trazer exames anteriores"}, 0)
+    gh.rotas["GET /agendamentos"] = (200, lista({"id": 11191, "especialidadeExame": "CARDIOLOGIA"}), 0)
+    gh.rotas["GET /agendamentos/11191"] = (200, {"id": 11191, "especialidadeExame": "CARDIOLOGIA"}, 0)
+
+
+def test_cadeia_e_roda_a_busca_por_cpf_e_o_horario_antes_e_chega_ao_fim_das_leituras(gh, historico):
+    global_health_cheia(gh)
+
+    r = rodar("cadeia", "E", base=gh.base, historico=historico)
+    assert r.returncode == 0, r.stderr
+    res = saida(r)
+
+    assert res["parou_em"] is None and res["motivo"] is None
+    da_cadeia = [e for e in res["elos"] if not e.get("preparo")]
+    assert [e["capacidade"] for e in da_cadeia] == [
+        "exames", "perguntas_exame", "instrucao_geral_exame", "anexos_exigidos", "enviar_anexo", "agendar"]
+    assert [e["estado"] for e in da_cadeia[:4]] == ["ok"] * 4
+    preparo = [e["capacidade"] for e in res["elos"] if e.get("preparo")]
+    assert "pessoa_por_cpf" in preparo and "horarios" in preparo
+    assert pedidos_de(gh, "/exames/perguntas")[0][2]["cpf"] == [CPF_SONDA]
+    assert pedidos_de(gh, "/anexos/agendamento")
+    assert all(m == "GET" or c == "/anexos/agendamento" for m, c, _, _ in gh.pedidos)
+
+
+def test_cadeia_f_roda_a_busca_por_cpf_antes_e_chega_ao_fim_das_leituras(gh, historico):
+    global_health_cheia(gh)
+
+    r = rodar("cadeia", "F", base=gh.base, historico=historico)
+    assert r.returncode == 0, r.stderr
+    res = saida(r)
+
+    assert res["parou_em"] is None and res["motivo"] is None
+    assert [e["capacidade"] for e in res["elos"]] == [
+        "pessoa_por_cpf", "listar_agendamentos", "detalhe_agendamento", "reagendar", "cancelar"]
+    assert res["elos"][0]["preparo"] is True
+    assert [e["estado"] for e in res["elos"][:3]] == ["ok"] * 3
+    assert pedidos_de(gh, "/agendamentos/11191")
+    assert all(m == "GET" for m, _, _, _ in gh.pedidos)
+
+
+def test_preparo_sem_sonda_diz_que_a_busca_por_cpf_rodou_e_nao_achou(gh, historico):
+    gh.rotas["GET /pessoas"] = (200, {}, 0)
+
+    res = saida(rodar("cadeia", "F", base=gh.base, historico=historico))
+
+    assert res["elos"][0]["capacidade"] == "pessoa_por_cpf" and res["elos"][0]["estado"] == "vazio"
+    assert res["parou_em"] == "listar_agendamentos"
+    assert pedidos_de(gh, "/pessoas")  # o motivo "a busca por CPF não achou" agora é verdade

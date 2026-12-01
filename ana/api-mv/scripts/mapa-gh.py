@@ -669,17 +669,26 @@ def cmd_testar(cap_id):
 
 
 def cmd_cadeia(cadeia_id):
-    """Os elos da cadeia em ordem, com os ids passando adiante; para no primeiro que nao veio ok."""
+    """Os elos da cadeia em ordem, com os ids passando adiante; para no primeiro que nao veio ok.
+    Antes de cada leitura rodam as de que ela depende (as do cadeia_ate) e que a cadeia nao tem,
+    como elos de preparo: as cadeias E e F nao tem a busca por CPF, e a E nao monta o idHorario."""
     cat = catalogo()
     cadeia = next((c for c in cat["cadeias"] if c["id"] == cadeia_id.upper()), None)
     if cadeia is None:
         emitir({"erro": f"cadeia desconhecida: {cadeia_id}", "cadeias": [c["id"] for c in cat["cadeias"]]}, 2)
     caps = {c["id"]: c for c in cat["capacidades"]}
-    gh, ctx, elos, parou_em, motivo = GH(), {}, [], None, None
+    gh, ctx, elos, parou_em, motivo, rodadas = GH(), {}, [], None, None, set()
     for cap_id in cadeia["capacidades"]:
         if caps[cap_id]["tipo"] == "escrita":
             res = bloqueado("escrita não roda pelo Mapa: o elo não é chamado")
         else:
+            for dep in cadeia_ate(cap_id)[:-1]:
+                if dep not in rodadas:
+                    rodadas.add(dep)
+                    prep = LEITURAS[dep][0](gh, ctx)
+                    elos.append({"capacidade": dep, "chamada": caps[dep]["chamada"], **prep,
+                                 "cor": CORES[prep["estado"]], "ids": ids_da_cadeia(ctx), "preparo": True})
+            rodadas.add(cap_id)
             res = LEITURAS[cap_id][0](gh, ctx)
         elos.append({"capacidade": cap_id, "chamada": caps[cap_id]["chamada"], **res,
                      "cor": CORES[res["estado"]], "ids": ids_da_cadeia(ctx)})
