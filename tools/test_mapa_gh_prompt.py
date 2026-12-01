@@ -20,16 +20,26 @@ COMANDO = RAIZ / "ana" / "api-mv" / "scripts" / "mapa-gh.py"
 PROMPT = RAIZ / "ana" / "prompt"
 
 
-def rodar_prompt(pasta=None, token=None):
+def rodar_prompt(pasta=None, comando=COMANDO):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GH_", "PEDROOS_"))}
     if pasta:
         env["GH_MAPA_PROMPT"] = str(pasta)
-    if token:
-        env["GH_TOKEN_HOMOLOG"] = token
-    r = subprocess.run([sys.executable, str(COMANDO), "prompt"], capture_output=True,
+    r = subprocess.run([sys.executable, str(comando), "prompt"], capture_output=True,
                        text=True, env=env, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr
     return r.stdout, json.loads(r.stdout)
+
+
+def copia_do_repositorio(destino):
+    """So o que o uso `prompt` le, fora do repositorio: nenhum .env de cima vale para ela."""
+    for relativo in (COMANDO.relative_to(RAIZ), Path("ana/api-mv/mapa-gh.json"),
+                     Path("ana/prompt/compilar.py"), Path("os/dados/sop-fluxo.json")):
+        (destino / relativo).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(RAIZ / relativo, destino / relativo)
+    for arquivo in PROMPT.iterdir():
+        if arquivo.suffix == ".md":
+            shutil.copy(arquivo, destino / "ana" / "prompt" / arquivo.name)
+    return destino
 
 
 def titulos_do_compilado(niveis):
@@ -119,16 +129,23 @@ def test_cada_ferramenta_da_global_health_citada_aponta_para_a_capacidade_certa(
 
 
 def test_saida_do_prompt_passa_pela_trava_contra_cpf_telefone_e_token(tmp_path):
-    for arquivo in PROMPT.iterdir():
-        if arquivo.suffix == ".md":
-            shutil.copy(arquivo, tmp_path / arquivo.name)
+    # uma copia do repositorio so com o que o uso `prompt` le, e o token so no .env da raiz,
+    # como na chamada real: ninguem exporta GH_TOKEN_HOMOLOG
+    copia = copia_do_repositorio(tmp_path / "repo")
     token = "tok-falso-92-abcdef"
+    (copia / ".env").write_text(f'GH_TOKEN_HOMOLOG="{token}"\n', encoding="utf-8")
     vazado = ("\n\n## Dados vazados\n\nCPF 66301102770, de novo 663.011.027-70, "
               f"telefone 5521999990000 e o token {token}.\n")
-    nucleo = tmp_path / "nucleo-comum.md"
+    nucleo = copia / "ana" / "prompt" / "nucleo-comum.md"
     nucleo.write_text(nucleo.read_text(encoding="utf-8") + vazado, encoding="utf-8")
-    bruto, saida = rodar_prompt(pasta=tmp_path, token=token)
+    bruto, saida = rodar_prompt(comando=copia / COMANDO.relative_to(RAIZ))
     secao = next(s for s in saida["secoes"] if s["titulo"] == "Dados vazados")
     assert secao["markdown"].count("***") == 4
     for segredo in ("66301102770", "663.011.027-70", "5521999990000", token):
         assert segredo not in bruto
+
+
+def test_prompt_roda_sem_token_no_env(tmp_path):
+    copia = copia_do_repositorio(tmp_path / "repo")
+    _, saida = rodar_prompt(comando=copia / COMANDO.relative_to(RAIZ))
+    assert saida["secoes"]

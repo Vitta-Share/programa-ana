@@ -650,6 +650,10 @@ def cmd_prompt():
     meta = json.loads(SOP_FLUXO.read_text(encoding="utf-8"))["meta"]
     secoes = secoes_do_prompt(prompt_com_p6(pasta_prompt()))
     ferramentas, capacidades = ligar_ferramentas(catalogo(), secoes)
+    try:
+        token()  # leva o token do .env para a trava de saida; o prompt roda sem ele
+    except Recusa:
+        pass
     emitir({"versao": meta["versao_prompt"], "data": meta["prompt_exportado_em"], "secoes": secoes,
             "ferramentas": ferramentas, "capacidades": capacidades})
 
