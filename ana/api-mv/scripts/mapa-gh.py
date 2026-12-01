@@ -312,13 +312,24 @@ def escolher_convenio(convenios):
 
 
 def l_convenios(gh, ctx):
-    if not ctx.get("idItemAgendamento"):
+    """A cadeia segue pela primeira especialidade que tem convenio (as com medico publicado antes):
+    a primeira da lista pode nao ter nenhum e deixar a cadeia de consulta inteira cinza."""
+    if not ctx.get("especialidades"):
         return bloqueado("sem especialidade publicada")
-    resp = gh.chamar("GET", "/convenios", {"idItemAgendamento": ctx["idItemAgendamento"], "size": 100})
-    res = resumir(resp, vazio="nenhum convênio para a especialidade")
-    if res["estado"] == "ok":
-        ctx["idConvenio"] = escolher_convenio(itens(resp[1]))["id"]
-    return {**res, "especialidade_da_cadeia": ctx.get("especialidade_da_cadeia")}
+    medicos = ctx.get("medicos_por_especialidade") or {}
+    ms = 0
+    for esp in sorted(ctx["especialidades"], key=lambda e: not medicos.get(e["nome"])):
+        resp = gh.chamar("GET", "/convenios", {"idItemAgendamento": esp["id"], "size": 100})
+        res = resumir(resp, vazio="nenhum convênio para a especialidade")
+        if res["estado"] in ("erro", "fora_do_ar"):
+            return res
+        ms += res["tempo_ms"]
+        if res["estado"] == "ok":
+            ctx.update(idItemAgendamento=esp["id"], especialidade_da_cadeia=esp["nome"],
+                       idConvenio=escolher_convenio(itens(resp[1]))["id"])
+            return {**res, "tempo_ms": ms, "especialidade_da_cadeia": esp["nome"]}
+    return resultado("vazio", 200, ms, 0, faltou="nenhuma especialidade publicada tem convênio",
+                     especialidade_da_cadeia=None)
 
 
 def l_planos(gh, ctx):
