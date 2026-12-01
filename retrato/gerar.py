@@ -28,6 +28,7 @@ Uso:
 import argparse
 import copy
 import datetime
+import hashlib
 import json
 import re
 import sys
@@ -40,6 +41,24 @@ RAIZ = AQUI.parent
 DADOS_OS = RAIZ / "os" / "dados"
 CURADORIA = AQUI / "curadoria.json"
 SAIDA = AQUI / "dados" / "retrato.json"
+
+# A marca da fonte (issue #45): o hash de cada arquivo que vira Retrato, gravado no
+# retrato.json. O CI não tem o token da plataforma e não regera; ele só confere que a
+# marca gravada bate com a fonte do PR (--conferir). Mudou o prompt ou um dado curado
+# sem regerar: o PR fica vermelho.
+FONTES_DA_MARCA = [
+    "ana/prompt/nucleo-comum.md",
+    "ana/prompt/bloco-orquestradora.md",
+    "ana/prompt/bloco-particular.md",
+    "ana/prompt/bloco-ouvidoria.md",
+    "ana/prompt/prompt-compilado.md",
+    "os/dados/comparacao.json",
+    "os/dados/sop-fluxo.json",
+    "os/dados/circuito.json",
+    "os/dados/integracao.json",
+    "os/dados/grants-medida.json",
+    "retrato/curadoria.json",
+]
 
 PLATAFORMA_URL_PADRAO = "https://agents.hospitalsaomatheus.cloud"
 TIMEOUT_S = 20
@@ -128,6 +147,24 @@ def avisar_vocabulario(doc):
     if vistos:
         print("AVISO: %d palavra(s) técnica(s) na moldura: %s" % (
             len(vistos), ", ".join("%s x%d" % kv for kv in sorted(vistos.items()))))
+
+
+# ------------------------------------------------------------------ marca da fonte
+
+def marca_da_fonte(raiz):
+    """{arquivo: começo do sha256} de cada fonte do Retrato."""
+    return {rel: hashlib.sha256((Path(raiz) / rel).read_bytes()).hexdigest()[:16] for rel in FONTES_DA_MARCA}
+
+
+def conferir(raiz):
+    """Lista do que mudou na fonte desde que o retrato.json foi gerado (vazia: em dia)."""
+    raiz = Path(raiz)
+    try:
+        gravada = (ler_json(raiz / "retrato" / "dados" / "retrato.json").get("fonte") or {}).get("arquivos") or {}
+    except (OSError, ValueError) as e:
+        return ["retrato/dados/retrato.json ilegível: %s" % e]
+    atual = marca_da_fonte(raiz)
+    return ["%s mudou desde o Retrato gravado" % rel for rel in FONTES_DA_MARCA if gravada.get(rel) != atual[rel]]
 
 
 # ------------------------------------------------------------------ leitura
@@ -550,6 +587,7 @@ def montar(args):
         "prompt_versao": regras["versao"],
         "prompt_desde": regras["desde"],
         "plataforma_lida": vivas is not None,
+        "fonte": {"arquivos": marca_da_fonte(RAIZ)},
         "ferramentas": {nome: {"familia": f["familia"], "concedida": f["concedida"], "existe": f["existe"]}
                         for nome, f in ferramentas.items()},
         "esferas": {
@@ -585,7 +623,20 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="monta e valida, sem gravar")
     ap.add_argument("--sem-plataforma", action="store_true", help="não lê a plataforma (ferramentas saem como não lidas)")
     ap.add_argument("--testar-proibidos", action="store_true", help="injeta um CPF falso e confere que a varredura recusa")
+    ap.add_argument("--conferir", action="store_true",
+                    help="só confere que o retrato.json gravado bate com a fonte (sem plataforma; é o que o CI roda)")
     args = ap.parse_args()
+
+    if args.conferir:
+        problemas = conferir(RAIZ)
+        if problemas:
+            for p in problemas:
+                print("  " + p, file=sys.stderr)
+            print("ERRO: o Retrato está desatualizado em relação à fonte. Rode python3 retrato/gerar.py "
+                  "(com o .env da raiz), leia o que saiu e comite o retrato/dados/retrato.json.", file=sys.stderr)
+            return 5
+        print("OK: o Retrato bate com a fonte (%d arquivos)." % len(FONTES_DA_MARCA))
+        return 0
 
     try:
         doc = montar(args)
