@@ -617,7 +617,10 @@ def secoes_do_prompt(texto):
 
 
 def ancora(titulo):
-    return titulo
+    """Minusculas, sem acento, hifen no lugar de espaco e pontuacao: o mesmo titulo, a mesma ancora."""
+    import unicodedata
+    sem_acento = unicodedata.normalize("NFKD", titulo).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", sem_acento.lower()).strip("-")
 
 
 def cmd_prompt():

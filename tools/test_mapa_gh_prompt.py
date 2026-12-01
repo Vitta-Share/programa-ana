@@ -52,3 +52,30 @@ def test_prompt_devolve_todos_os_titulos_de_nivel_2_e_3_na_ordem():
     assert (3, "0. Triagem de Urgência (PRIORIDADE ABSOLUTA)") in vistos
     meta = json.loads((RAIZ / "os" / "dados" / "sop-fluxo.json").read_text(encoding="utf-8"))["meta"]
     assert (saida["versao"], saida["data"]) == (meta["versao_prompt"], meta["prompt_exportado_em"])
+
+
+def test_secoes_da_p6_vem_desligadas_no_lugar_delas_com_o_texto_legivel():
+    _, saida = rodar_prompt()
+    titulos = [s["titulo"] for s in saida["secoes"]]
+    desligadas = [s for s in saida["secoes"] if s["desligada"]]
+    assert [s["titulo"] for s in desligadas] == [
+        "2.5 Finalização do Agendamento (agenda online)",
+        "2.6 Gestão de Agendamentos Existentes (agenda online)"]
+    # no lugar delas: no fim do bloco particular, logo depois da estimativa de cirurgia
+    i = titulos.index("2.5 Finalização do Agendamento (agenda online)")
+    assert titulos[i - 1] == "6.C Estimativa de Cirurgia"
+    assert "Somente após o sim: executar `agendar_horario` uma única vez." in desligadas[0]["markdown"]
+    assert all("<!--" not in s["markdown"] for s in saida["secoes"])
+    assert "@gated" not in json.dumps(saida, ensure_ascii=False)
+
+
+def test_ancoras_sao_estaveis_e_seguem_a_regra_do_titulo():
+    _, uma = rodar_prompt()
+    _, outra = rodar_prompt()
+    por_titulo = {s["titulo"]: s["ancora"] for s in uma["secoes"]}
+    assert por_titulo["0. Triagem de Urgência (PRIORIDADE ABSOLUTA)"] == "0-triagem-de-urgencia-prioridade-absoluta"
+    assert por_titulo['Resposta para "Você é um robô?"'] == "resposta-para-voce-e-um-robo"
+    assert por_titulo["SOP: Procedimento Operacional Padrão"] == "sop-procedimento-operacional-padrao"
+    assert por_titulo["2.5 Finalização do Agendamento (agenda online)"] == "2-5-finalizacao-do-agendamento-agenda-online"
+    assert [s["ancora"] for s in uma["secoes"]] == [s["ancora"] for s in outra["secoes"]]
+    assert all(re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", s["ancora"]) for s in uma["secoes"])
