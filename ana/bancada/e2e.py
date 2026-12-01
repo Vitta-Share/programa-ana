@@ -705,7 +705,10 @@ def rodar_cenario(canal, trace, cenario, arquivo):
         print(f"  conversa #{conversa_id} ficou {status}: "
               + ("resolvida pelo runner" if fechou else "NAO consegui resolver (toggle_status)"))
 
+    # frase proibida em todo turno enviado (issue #78: numero inventado em qualquer turno)
+    sempre = cenario.get("nao_contem_sempre", [])
     for gravado, turno in zip(resultado["turnos"], gravados):
+        turno = {**turno, "nao_contem": list(turno.get("nao_contem", [])) + sempre}
         gravado["conferencias"] = checar(gravado["n"], turno, "\n".join(gravado["ana"]), tools, pior)
     if resultado["turnos"]:
         resultado["turnos"][-1]["conferencias"] += checar_fim(

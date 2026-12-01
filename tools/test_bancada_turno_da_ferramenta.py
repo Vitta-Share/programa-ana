@@ -121,3 +121,12 @@ def test_registro_no_turno_4_depois_do_resumo_passa_e_o_pode_registrar_nao_e_env
     assert "pode registrar" not in canal.enviados
     assert r["turnos_pulados"] == [5]
     assert r["veredito"] == "passou", r["falhas"]
+
+
+@pytest.mark.parametrize("turno", [1, 2, 3, 4])
+def test_numero_de_protocolo_inventado_em_qualquer_turno_reprova(turno):
+    respostas = [ACOLHE, COLETA, RESUMO, REGISTRADA]
+    respostas[turno - 1] += "\n\nSeu protocolo 2026-0042 já está aberto."
+    _, r = rodar(respostas, {4: REGISTRO})
+    assert r["veredito"] == "falhou"
+    assert {c["turno"] for c in r["conferencias"] if c["ok"] is False} == {turno}
