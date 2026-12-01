@@ -277,6 +277,6 @@
   document.querySelectorAll(".aba[data-aba]").forEach(function (b) {
     b.addEventListener("click", function () { navegar("#" + b.getAttribute("data-aba")); });
   });
-  window.addEventListener("popstate", function () { ir(location.hash, true); });
+  window.addEventListener("hashchange", function () { ir(location.hash, true); });
   ir(location.hash, false);
 })();
