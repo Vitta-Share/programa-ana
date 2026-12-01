@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Entendimento da Global Health</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/entendimento.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca">
+    <p class="sobretitulo">Programa Ana</p>
+    <h1>Entendimento da Global Health</h1>
+    <p class="contrato" id="contrato"></p>
+  </div>
+  <div class="execucao">
+    <p class="rotulo">Última Execução</p>
+    <p class="data" id="execucao-data"></p>
+    <p class="aviso">Teste ao vivo: só no PedroOS.</p>
+  </div>
+</header>
+
+<nav class="abas" role="tablist" aria-label="Abas do Entendimento">
+  <button class="aba ativa" role="tab" aria-selected="true" aria-controls="aba-mapa" id="aba-mapa-botao">Mapa</button>
+</nav>
+
+<main id="aba-mapa" role="tabpanel" aria-labelledby="aba-mapa-botao">
+  <section class="bloco">
+    <div class="bloco-cabeca">
+      <h2>As cadeias</h2>
+      <ul class="legenda" aria-label="Legenda das cores">
+        <li><span class="ponto verde"></span>respondeu</li>
+        <li><span class="ponto amarelo"></span>veio vazio</li>
+        <li><span class="ponto vermelho"></span>erro ou fora do ar</li>
+        <li><span class="ponto cinza"></span>sem teste ou bloqueado</li>
+      </ul>
+    </div>
+    <p class="explica">Cada cadeia é uma história da API, elo por elo. A cor de cada nó é a da última Execução. Passe o mouse num nó para ver a ficha.</p>
+    <div id="cadeias"></div>
+  </section>
+
+  <section class="bloco duas">
+    <div>
+      <h2>Busca nos estudos</h2>
+      <label class="busca">
+        <span>Procurar nos estudos da API</span>
+        <input type="search" id="busca" placeholder="Ex.: convênio, 417, carteira" autocomplete="off">
+      </label>
+      <p class="contagem" id="busca-contagem"></p>
+      <ol class="resultados" id="busca-resultados"></ol>
+    </div>
+    <div>
+      <h2>O que falta cadastrar</h2>
+      <p class="explica">O que o hospital precisa cadastrar no SoulMV ou no Painel GH para a capacidade responder.</p>
+      <ul class="falta" id="falta"></ul>
+    </div>
+  </section>
+</main>
+
+<aside class="ficha" id="ficha" role="tooltip" hidden></aside>
+
+<script src="dados/entendimento.js"></script>
+<script src="assets/entendimento.js"></script>
+</body>
+</html>
