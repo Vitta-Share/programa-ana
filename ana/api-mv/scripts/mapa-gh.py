@@ -318,7 +318,7 @@ def l_convenios(gh, ctx):
     res = resumir(resp, vazio="nenhum convênio para a especialidade")
     if res["estado"] == "ok":
         ctx["idConvenio"] = escolher_convenio(itens(resp[1]))["id"]
-    return res
+    return {**res, "especialidade_da_cadeia": ctx.get("especialidade_da_cadeia")}
 
 
 def l_planos(gh, ctx):
@@ -656,6 +656,25 @@ def cmd_testar(cap_id):
             "ids": ids_da_cadeia(ctx)})
 
 
+def cmd_cadeia(cadeia_id):
+    """Os elos da cadeia em ordem, com os ids passando adiante; para no primeiro que nao veio ok."""
+    cat = catalogo()
+    cadeia = next((c for c in cat["cadeias"] if c["id"] == cadeia_id.upper()), None)
+    if cadeia is None:
+        emitir({"erro": f"cadeia desconhecida: {cadeia_id}", "cadeias": [c["id"] for c in cat["cadeias"]]}, 2)
+    caps = {c["id"]: c for c in cat["capacidades"]}
+    gh, ctx, elos, parou_em, motivo = GH(), {}, [], None, None
+    for cap_id in cadeia["capacidades"]:
+        if caps[cap_id]["tipo"] == "escrita":
+            res = bloqueado("escrita não roda pelo Mapa: o elo não é chamado")
+        else:
+            res = LEITURAS[cap_id][0](gh, ctx)
+        elos.append({"capacidade": cap_id, "chamada": caps[cap_id]["chamada"], **res,
+                     "cor": CORES[res["estado"]], "ids": ids_da_cadeia(ctx)})
+    emitir({"cadeia": cadeia["id"], "nome": cadeia["nome"], "parou_em": parou_em, "motivo": motivo,
+            "elos": elos})
+
+
 def contagem(resultados, cap):
     res = resultados.get(cap) or {}
     return res.get("contagem") if res.get("estado") in ("ok", "vazio") else None
@@ -797,9 +816,11 @@ def main(argv):
             if quem not in ("botao", "sessao"):
                 raise Recusa("--quem aceita botao ou sessao")
             cmd_rodada(quem)
+        if argv[:1] == ["cadeia"] and len(argv) == 2:
+            cmd_cadeia(argv[1])
     except Recusa as e:
         emitir({"erro": str(e)}, 2)
-    emitir({"erro": "uso: mapa | testar <capacidade> | rodada [--quem botao|sessao] | prompt"}, 2)
+    emitir({"erro": "uso: mapa | testar <capacidade> | rodada [--quem botao|sessao] | cadeia <A-F> | prompt"}, 2)
 
 
 if __name__ == "__main__":

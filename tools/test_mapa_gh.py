@@ -738,3 +738,29 @@ def test_estudos_saem_em_trechos_com_titulo_e_a_lista_do_que_falta_cadastrar(his
         assert item["onde"] in ("SoulMV", "Painel GH", "SoulMV e Painel GH")
         assert cap(mapa, item["capacidade"])["ultimo_estado"]["cor"] in ("amarelo", "vermelho")
     assert falta["agendar"]["onde"] == "SoulMV"
+
+
+# Issue #91: o uso `cadeia <A-F>` roda uma cadeia elo a elo, sem tocar o Histórico (ADR-0038).
+
+CADEIA_D = ["especialidades", "prestadores", "convenios", "planos", "horarios", "instrucoes_horario",
+            "tipos_consulta", "agendar"]
+
+
+def test_cadeia_d_passa_o_id_da_especialidade_adiante_e_devolve_um_resultado_por_elo(gh, historico):
+    gh.rotas["GET /horarios/68754/instrucoes"] = (200, {"instrucoes": "Chegar 15 minutos antes"}, 0)
+
+    r = rodar("cadeia", "D", base=gh.base, historico=historico)
+    assert r.returncode == 0, r.stderr
+    res = saida(r)
+
+    assert res["cadeia"] == "D" and res["nome"] == "Agendar consulta"
+    assert res["parou_em"] is None and res["motivo"] is None
+    assert [e["capacidade"] for e in res["elos"]] == CADEIA_D
+    for elo in res["elos"]:
+        assert {"capacidade", "chamada", "estado", "cor", "status", "tempo_ms", "contagem", "nomes",
+                "faltou"} <= set(elo), elo["capacidade"]
+    assert [e["estado"] for e in res["elos"][:-1]] == ["ok"] * 7
+    assert res["elos"][0]["nomes"] == ["Consulta Cardiologica"]
+    for caminho in ("/prestadores", "/convenios", "/agendas/v2", "/horarios/68754/instrucoes"):
+        assert pedidos_de(gh, caminho)[0][2]["idItemAgendamento"] == ["1843"], caminho
+    assert res["elos"][2]["especialidade_da_cadeia"] == "Consulta Cardiologica"
