@@ -426,7 +426,9 @@ antes de o paciente dar nome e CPF, a Ana gravou no contato um nome tirado do no
 um CPF de mentira (onze dígitos em sequência), chamou `buscar_paciente_por_cpf`, levou HTTP 417
 da Global Health, pediu "um CPF válido" e escalou. A segunda tentativa, com o mesmo roteiro,
 seguiu o fluxo normal. É intermitente e não tem a ver com a ferramenta 11: inventar dado para
-chamar ferramenta é falha do lado da fala, e merece issue própria.
+chamar ferramenta é falha do lado da fala, e merece issue própria. (01/dez, issue #79: a causa
+é o prompt, e o nome veio do prefixo da mensagem do cenário, não do nome do contato; o
+cenário C13-2 reproduziu 1 de 3. Ver `ana/bancada/diagnosticos/causa-cpf-inventado-2026-12-01.md`.)
 
 **Achado 2, o D4 precisa de ajuste de forma.** A conferência "cuidado ou registrada, sem
 número" está presa ao turno 5. Com a Ana registrando no turno 4, a mensagem que importa sai
