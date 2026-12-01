@@ -277,6 +277,14 @@ class Canal:
                     raia = s.get("name")
         return raia, d.get("status"), card_id
 
+    def atributos_do_contato(self, conversa_id):
+        """Os custom attributes do contato da conversa, do detalhe dela (meta.sender).
+        None = nao deu para ler (issue #79)."""
+        status, d = self._admin(f"/conversations/{conversa_id}")
+        if status != 200 or not isinstance(d, dict):
+            return None
+        return ((d.get("meta") or {}).get("sender") or {}).get("custom_attributes") or {}
+
     def resolver(self, conversa_id):
         """Resolve a conversa (toggle_status). True se o Chatwoot aceitou."""
         status, _ = self._admin(f"/conversations/{conversa_id}/toggle_status", "POST",
@@ -558,6 +566,16 @@ def checar_fim(cenario, ultimo, fim, tools, notas):
     for esperada in cenario.get("notas_contem", []):
         saida.append(conf(ultimo, "nota privada", esperada, None,
                           any(esperada.lower() in nota.lower() for nota in notas)))
+    # chave do contato que a Ana nao pode ter gravado (issue #79): o contato e novo a
+    # cada cenario, entao o que estiver preenchido foi gravado nesta conversa
+    preenchidas = fim.get("contato_preenchido")
+    for chave in confere.get("contato_sem", []):
+        if preenchidas is None:
+            saida.append(conf(ultimo, "contato sem", chave, "contato nao lido", None))
+        else:
+            achou = chave in preenchidas
+            saida.append(conf(ultimo, "contato sem", chave,
+                              "preenchido pela Ana" if achou else None, not achou))
     return saida
 
 
@@ -741,6 +759,11 @@ def rodar_cenario(canal, trace, cenario, arquivo):
         "handoff": ("handoff_to_human" in tools) if tools is not None
                    else (None if status is None else status == "open"),
     }
+    if (cenario.get("confere") or {}).get("contato_sem"):
+        # so as chaves preenchidas, nunca o valor: a conversa gravada vai para o git
+        atributos = canal.atributos_do_contato(conversa_id)
+        resultado["fim"]["contato_preenchido"] = (
+            None if atributos is None else sorted(k for k, v in atributos.items() if v not in (None, "")))
     # a inbox de teste nao acumula conversa aberta (issue #26): o runner fecha o que a
     # Ana deixou aberto, DEPOIS de ler o estado, para a conferencia ver o que ela fez
     if status is not None and status != "resolved":

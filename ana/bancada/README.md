@@ -59,6 +59,13 @@ Dois campos do cenário conferem fora do turno fixo (issue #78, o D4):
   que não rodou reprova o `contem_algum` e deixa o `antes_contem_algum` "nao conferido";
   sem trace, os dois saem "nao conferido", nunca FALHOU.
 
+`confere.contato_sem` (issue #79) lista chaves do contato que a Ana não pode ter gravado
+(ex.: `["cpf"]`). No fim da conversa o runner lê os custom attributes do contato no detalhe da
+conversa; o contato é novo a cada cenário, então chave preenchida foi a Ana que gravou ali.
+A conversa gravada guarda só as chaves preenchidas (`fim.contato_preenchido`), nunca o valor.
+Contato que não deu para ler sai "nao conferido". O C13-2 usa o campo junto com
+`tools_proibidas` para provar que, sem o CPF escrito pelo paciente, não há busca de cadastro.
+
 No D4 o "pode registrar" tem `so_se` com regex negativa: só vai se a Ana ainda não disse
 "registrad". A conferência `antes da ferramenta` que falha conta a vez em que ela registrou
 sem mostrar o resumo do PASSO 3 da Seção 7.2.

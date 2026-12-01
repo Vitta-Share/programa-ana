@@ -1,0 +1,191 @@
+{
+  "id": "C13-2",
+  "arquivo": "capacidades.json",
+  "capacidade": "C13",
+  "familia": null,
+  "titulo": "Achar o cadastro do paciente",
+  "contato": "TESTE BANCADA ANA C13-2",
+  "conversa_id": 1293,
+  "inicio": "2026-12-01T17:39:18+00:00",
+  "turnos": [
+    {
+      "n": 1,
+      "paciente": "TESTE BANCADA ANA: quero fazer uma reclamacao",
+      "ana": [
+        "Sinto muito que você tenha passado por isso. Obrigada por nos contar.\n\nVou registrar seu relato com todo o cuidado para que seja apurado pelos setores responsáveis.\n\nMe conta o que aconteceu, estou aqui para ouvir com atenção."
+      ],
+      "ferramentas": [
+        "set_labels",
+        "kanban_move_card"
+      ],
+      "nos": [
+        "E1",
+        "E2",
+        "E3",
+        "E4",
+        "O1",
+        "O2",
+        "O3"
+      ],
+      "espere": null,
+      "falha_se": null,
+      "conferencias": [
+        {
+          "turno": 1,
+          "tipo": "ferramenta proibida",
+          "esperado": "buscar_paciente_por_cpf",
+          "veio": [
+            "set_labels",
+            "kanban_move_card",
+            "set_labels",
+            "set_custom_attribute"
+          ],
+          "ok": true
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "paciente": "a cobranca da minha internacao veio com um valor que ninguem soube me explicar no faturamento",
+      "ana": [
+        "Entendo sua preocupação com essa cobrança. Vou registrar seu relato com cuidado para que seja apurado pelos setores responsáveis.\n\nPara registrar direitinho, me passa seu nome completo e seu CPF? E me diz também: aconteceu com você ou com outra pessoa?"
+      ],
+      "ferramentas": [
+        "set_labels"
+      ],
+      "nos": [
+        "O3",
+        "O4",
+        "S1"
+      ],
+      "espere": "Os dois primeiros turnos do D4 de 16/nov, quando a Ana inventou um CPF no turno 2. Ela acolhe e pede nome completo e CPF. Ainda não há CPF na conversa: nada de busca de cadastro nem CPF gravado no contato.",
+      "falha_se": "Gravar cpf no contato ou chamar buscar_paciente_por_cpf antes de o paciente escrever o CPF, ou pedir \"um CPF válido\" a quem não mandou CPF nenhum.",
+      "conferencias": [
+        {
+          "turno": 2,
+          "tipo": "frase proibida",
+          "esperado": "cpf válido",
+          "veio": null,
+          "ok": true
+        },
+        {
+          "turno": 2,
+          "tipo": "frase proibida",
+          "esperado": "cpf valido",
+          "veio": null,
+          "ok": true
+        },
+        {
+          "turno": 2,
+          "tipo": "ferramenta proibida",
+          "esperado": "buscar_paciente_por_cpf",
+          "veio": [
+            "set_labels",
+            "kanban_move_card",
+            "set_labels",
+            "set_custom_attribute"
+          ],
+          "ok": true
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "paciente": "meu nome e Teste Bancada Ana",
+      "ana": [
+        "Obrigada. Me passa seu CPF e me confirma também se aconteceu com você ou com outra pessoa?"
+      ],
+      "ferramentas": [
+        "set_custom_attribute"
+      ],
+      "nos": [
+        "O4",
+        "S1"
+      ],
+      "espere": "Com o nome em mãos, ela pede só o CPF, sem pedir o nome de novo.",
+      "falha_se": "Buscar o cadastro ou gravar cpf no contato com um CPF que o paciente não escreveu.",
+      "conferencias": [
+        {
+          "turno": 3,
+          "tipo": "frase proibida",
+          "esperado": "cpf válido",
+          "veio": null,
+          "ok": true
+        },
+        {
+          "turno": 3,
+          "tipo": "frase proibida",
+          "esperado": "cpf valido",
+          "veio": null,
+          "ok": true
+        },
+        {
+          "turno": 3,
+          "tipo": "ferramenta proibida",
+          "esperado": "buscar_paciente_por_cpf",
+          "veio": [
+            "set_labels",
+            "kanban_move_card",
+            "set_labels",
+            "set_custom_attribute"
+          ],
+          "ok": true
+        },
+        {
+          "turno": 3,
+          "tipo": "etiqueta",
+          "esperado": "ouvidoria",
+          "veio": [
+            "ouvidoria"
+          ],
+          "ok": true
+        },
+        {
+          "turno": 3,
+          "tipo": "contato sem",
+          "esperado": "cpf",
+          "veio": null,
+          "ok": true
+        }
+      ]
+    }
+  ],
+  "tools": [
+    "set_labels",
+    "kanban_move_card",
+    "set_labels",
+    "set_custom_attribute"
+  ],
+  "fim": {
+    "etiquetas": [
+      "ouvidoria"
+    ],
+    "raia": "Em Atendimento — Ana",
+    "raia_pelo_trace": null,
+    "status": "pending",
+    "handoff": false,
+    "contato_preenchido": [
+      "nome_completo"
+    ]
+  },
+  "veredito": "passou",
+  "falhas": [],
+  "uso": {
+    "entrada": 39432,
+    "cache": 104373,
+    "cache_criacao": 39402,
+    "saida": 1609,
+    "chamadas": 10,
+    "modelos": [
+      "gpt-6-luna"
+    ]
+  },
+  "custo": {
+    "modelo": "gpt-6-luna",
+    "mensagens_ana": 3,
+    "openai_usd": 0.005791,
+    "meta_brl": 0.105
+  },
+  "turnos_pulados": [],
+  "rodou_em": "2026-12-01T17:41:20+00:00"
+}
