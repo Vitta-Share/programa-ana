@@ -5,6 +5,7 @@ Uso (saida sempre em JSON):
   python3 ana/api-mv/scripts/mapa-gh.py mapa                  # catalogo + ultimo estado + Historico
   python3 ana/api-mv/scripts/mapa-gh.py testar <capacidade>   # uma leitura ao vivo, resumida
   python3 ana/api-mv/scripts/mapa-gh.py rodada [--quem botao]  # todas as leituras, grava uma Execucao
+  python3 ana/api-mv/scripts/mapa-gh.py prompt                # o prompt em secoes, ligado as capacidades
 
 O catalogo curado mora em ana/api-mv/mapa-gh.json. O Historico mora no estado local do
 PedroOS (${PEDROOS_GLOBAL_HEALTH:-~/.pedroos/global-health/ana.jsonl}), uma Execucao por linha.
@@ -572,8 +573,95 @@ def cmd_rodada(quem):
             "diferenca": diferenca(anterior, execucao)})
 
 
+# O prompt em secoes (issue #92): o compilado com as secoes @gated:P6 no lugar delas
+
+
+RAIZ = Path(__file__).resolve().parents[3]
+SOP_FLUXO = RAIZ / "os" / "dados" / "sop-fluxo.json"  # a versao carimbada, a mesma do Retrato
+
+
+def pasta_prompt():
+    return Path(os.environ.get("GH_MAPA_PROMPT") or RAIZ / "ana" / "prompt")
+
+
+def prompt_com_p6(pasta):
+    """O compilado com os trechos @gated:P6 dos blocos-fonte, ainda marcados. O compilador e sempre
+    o do repositorio; GH_MAPA_PROMPT so troca a pasta dos .md (os testes), nunca roda codigo de fora."""
+    import importlib.util
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location("compilar_prompt", RAIZ / "ana" / "prompt" / "compilar.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    modulo.AQUI = pasta
+    return modulo.compilar(True)
+
+
+def secoes_do_prompt(texto):
+    """Cada titulo de nivel 2 a 4, na ordem, com o Markdown ate o proximo titulo."""
+    secoes, cerca, desligado = [], False, False
+    for linha in texto.splitlines():
+        if linha.startswith("```"):
+            cerca = not cerca
+        if not cerca and re.match(r"<!-- @gated:\S+", linha):
+            desligado = True
+            continue
+        if not cerca and re.match(r"<!-- @/gated:\S+", linha):
+            desligado = False
+            continue
+        m = None if cerca else re.match(r"(#{2,4}) (.+)", linha)
+        if m:
+            secoes.append({"nivel": len(m.group(1)), "titulo": m.group(2).strip(), "desligada": desligado,
+                           "linhas": []})
+        elif secoes and not (not cerca and re.fullmatch(r"\s*<!--.*-->\s*", linha)):
+            secoes[-1]["linhas"].append(linha)
+    return [{"nivel": s["nivel"], "titulo": s["titulo"], "ancora": ancora(s["titulo"]),
+             "desligada": s["desligada"], "markdown": "\n".join(s["linhas"]).strip("\n")}
+            for s in secoes]
+
+
+def ancora(titulo):
+    """Minusculas, sem acento, hifen no lugar de espaco e pontuacao: o mesmo titulo, a mesma ancora."""
+    import unicodedata
+    sem_acento = unicodedata.normalize("NFKD", titulo).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", sem_acento.lower()).strip("-")
+
+
+# As ferramentas da P6 ainda nao existem na plataforma (ferramenta_ana nula no catalogo), mas o
+# prompt ja as cita nas secoes desligadas: o nome que ele usa e a capacidade que cada uma vai chamar.
+FERRAMENTAS_DA_P6 = {"agendar_horario": "agendar", "reagendar_horario": "reagendar",
+                     "cancelar_agendamento": "cancelar", "listar_agendamentos": "listar_agendamentos"}
+
+
+def ligar_ferramentas(cat, secoes):
+    """Ferramenta da Global Health citada -> capacidade e secoes; capacidade -> secoes que a chamam."""
+    usa = {c["ferramenta_ana"]: c["id"] for c in cat["capacidades"] if c.get("ferramenta_ana")}
+    usa.update({f: cap for f, cap in FERRAMENTAS_DA_P6.items() if f not in usa})
+    ferramentas, capacidades = {}, {c["id"]: [] for c in cat["capacidades"]}
+    for nome, cap in usa.items():
+        citada = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(nome)}(?![A-Za-z0-9_])")
+        onde = [s["ancora"] for s in secoes if citada.search(s["markdown"])]
+        if onde:
+            ferramentas[nome] = {"capacidade": cap, "secoes": onde}
+            capacidades[cap] += [a for a in onde if a not in capacidades[cap]]
+    return ferramentas, capacidades
+
+
+def cmd_prompt():
+    meta = json.loads(SOP_FLUXO.read_text(encoding="utf-8"))["meta"]
+    secoes = secoes_do_prompt(prompt_com_p6(pasta_prompt()))
+    ferramentas, capacidades = ligar_ferramentas(catalogo(), secoes)
+    try:
+        token()  # leva o token do .env para a trava de saida; o prompt roda sem ele
+    except Recusa:
+        pass
+    emitir({"versao": meta["versao_prompt"], "data": meta["prompt_exportado_em"], "secoes": secoes,
+            "ferramentas": ferramentas, "capacidades": capacidades})
+
+
 def main(argv):
     try:
+        if argv[:1] == ["prompt"]:
+            cmd_prompt()
         if argv[:1] == ["mapa"]:
             cmd_mapa()
         if argv[:1] == ["testar"] and len(argv) == 2:
@@ -585,7 +673,7 @@ def main(argv):
             cmd_rodada(quem)
     except Recusa as e:
         emitir({"erro": str(e)}, 2)
-    emitir({"erro": "uso: mapa | testar <capacidade> | rodada [--quem botao|sessao]"}, 2)
+    emitir({"erro": "uso: mapa | testar <capacidade> | rodada [--quem botao|sessao] | prompt"}, 2)
 
 
 if __name__ == "__main__":
