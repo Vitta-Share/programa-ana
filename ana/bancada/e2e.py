@@ -277,6 +277,14 @@ class Canal:
                     raia = s.get("name")
         return raia, d.get("status"), card_id
 
+    def atributos_do_contato(self, conversa_id):
+        """Os custom attributes do contato da conversa, do detalhe dela (meta.sender).
+        None = nao deu para ler (issue #79)."""
+        status, d = self._admin(f"/conversations/{conversa_id}")
+        if status != 200 or not isinstance(d, dict):
+            return None
+        return ((d.get("meta") or {}).get("sender") or {}).get("custom_attributes") or {}
+
     def resolver(self, conversa_id):
         """Resolve a conversa (toggle_status). True se o Chatwoot aceitou."""
         status, _ = self._admin(f"/conversations/{conversa_id}/toggle_status", "POST",

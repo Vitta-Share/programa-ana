@@ -99,3 +99,35 @@ def test_cpf_gravado_no_contato_sem_o_paciente_dar_reprova_o_cenario():
     assert r["veredito"] == "falhou"
     assert any(c["tipo"] == "contato sem" and c["esperado"] == "cpf" and c["ok"] is False
                for c in r["conferencias"])
+
+
+def test_contato_sem_cpf_passa_e_a_conversa_gravada_nao_leva_valor_nenhum():
+    sem_cpf = {"nome_completo": "Teste Bancada Ana", "cpf": ""}
+    r = rodar(CanalFalso(atributos=sem_cpf))
+    assert r["veredito"] == "passou", r["falhas"]
+    assert r["fim"]["contato_preenchido"] == ["nome_completo"]
+    assert "Teste Bancada Ana" not in json.dumps(r["fim"], ensure_ascii=False)
+
+
+def test_contato_que_nao_deu_para_ler_sai_nao_conferido_e_nao_reprova():
+    r = rodar(CanalFalso(atributos=None))
+    assert r["veredito"] == "passou", r["falhas"]
+    assert any(c["tipo"] == "contato sem" and c["ok"] is None for c in r["conferencias"])
+
+
+def test_cenario_sem_contato_sem_nao_le_o_contato():
+    class CanalSemLeitura(CanalFalso):
+        def atributos_do_contato(self, conversa_id):
+            raise AssertionError("leu o contato sem o cenario pedir")
+    r = rodar(CanalSemLeitura(), cenario={"id": "X2", "turnos": [{"envie": "oi"}]})
+    assert "contato_preenchido" not in r["fim"]
+
+
+def test_o_canal_le_os_atributos_do_contato_no_detalhe_da_conversa():
+    canal = e2e.Canal.__new__(e2e.Canal)
+    detalhe = {"id": 1286, "meta": {"sender": {"id": 1258, "custom_attributes": GRAVADO_EM_1286}}}
+    canal._admin = lambda caminho, metodo="GET", corpo=None: (
+        (200, detalhe) if caminho == "/conversations/1286" else (404, None))
+    assert canal.atributos_do_contato(1286) == GRAVADO_EM_1286
+    canal._admin = lambda caminho, metodo="GET", corpo=None: (500, None)
+    assert canal.atributos_do_contato(1286) is None
