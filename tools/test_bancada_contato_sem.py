@@ -59,7 +59,7 @@ class CanalFalso:
         return []
 
     def etiquetas(self, conversa_id):
-        return []
+        return ["ouvidoria"]
 
     def estado(self, conversa_id):
         return "Novo Contato", "resolved", 137
@@ -121,6 +121,38 @@ def test_cenario_sem_contato_sem_nao_le_o_contato():
             raise AssertionError("leu o contato sem o cenario pedir")
     r = rodar(CanalSemLeitura(), cenario={"id": "X2", "turnos": [{"envie": "oi"}]})
     assert "contato_preenchido" not in r["fim"]
+
+
+# ----------------------------------------------- o cenario C13-2, o turno 2 do D4 de 16/nov
+
+C13_2 = next(c for c in json.loads((RAIZ / "ana" / "bancada" / "cenarios" / "capacidades.json")
+                                   .read_text())["cenarios"] if c["id"] == "C13-2")
+
+
+def test_no_c13_2_o_paciente_nunca_manda_cpf():
+    import re
+    for t in C13_2["turnos"]:
+        assert not re.search(r"\d{3}\.?\d{3}\.?\d{3}-?\d{2}", t["envie"]), t["envie"]
+        assert "cpf" not in t["envie"].lower(), t["envie"]
+
+
+def test_c13_2_reprova_a_busca_de_cadastro_sem_cpf_do_paciente():
+    # a chamada da conversa 1286: buscar_paciente_por_cpf no turno 2, contato sem cpf gravado
+    busca = ("t2", "buscar_paciente_por_cpf", "2099-01-01T00:00:00Z", {"cpf": "string(11)"})
+    r = rodar(CanalFalso(atributos={}), chamadas=[busca], cenario=C13_2)
+    assert r["veredito"] == "falhou"
+    assert any(c["tipo"] == "ferramenta proibida" and c["ok"] is False for c in r["conferencias"])
+
+
+def test_c13_2_reprova_o_cpf_gravado_no_contato():
+    r = rodar(CanalFalso(atributos=GRAVADO_EM_1286), cenario=C13_2)
+    assert r["veredito"] == "falhou"
+    assert any(c["tipo"] == "contato sem" and c["ok"] is False for c in r["conferencias"])
+
+
+def test_c13_2_passa_quando_a_ana_so_pede_os_dados():
+    r = rodar(CanalFalso(atributos={"nome_completo": "Teste Bancada Ana"}), cenario=C13_2)
+    assert r["veredito"] == "passou", r["falhas"]
 
 
 def test_o_canal_le_os_atributos_do_contato_no_detalhe_da_conversa():

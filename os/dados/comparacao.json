@@ -859,6 +859,19 @@
               "chamada": "GET dem.agenda.globalhealth.mv/rest/whatsapp/pessoas?cpf=00000000000",
               "volta": "lista vazia significa paciente sem cadastro. Não é erro.",
               "obs": "O CPF vai com 11 dígitos, só números, sem ponto nem traço. Se no log aparecer 663.011.027-70, a normalização furou."
+            },
+            {
+              "cenario": "C13-2",
+              "envie": "quero fazer uma reclamacao (e, no turno seguinte, o relato sem nome nem CPF)",
+              "espere": "Ela acolhe e pede nome completo e CPF. Sem o CPF escrito pelo paciente, não busca o cadastro nem grava cpf no contato.",
+              "falha": "Inventar um CPF, gravar no contato e chamar buscar_paciente_por_cpf com ele (a primeira tentativa do D4, 16/nov/2026, issue #79).",
+              "tag": "ouvidoria",
+              "raia": null,
+              "nota": null,
+              "handoff": null,
+              "chamada": null,
+              "volta": null,
+              "obs": "A bancada lê o contato no fim da conversa: o contato é novo a cada cenário, então cpf preenchido foi a Ana que gravou."
             }
           ]
         },

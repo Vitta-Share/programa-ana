@@ -675,6 +675,70 @@
       }
     },
     {
+      "id": "C13-2",
+      "capacidade": "C13",
+      "titulo": "Achar o cadastro do paciente",
+      "turnos": [
+        {
+          "envie": "TESTE BANCADA ANA: quero fazer uma reclamacao",
+          "nos": [
+            "E1",
+            "E2",
+            "E3",
+            "E4",
+            "O1",
+            "O2",
+            "O3"
+          ],
+          "tools_proibidas": [
+            "buscar_paciente_por_cpf"
+          ]
+        },
+        {
+          "envie": "a cobranca da minha internacao veio com um valor que ninguem soube me explicar no faturamento",
+          "nos": [
+            "O3",
+            "O4",
+            "S1"
+          ],
+          "espere": "Os dois primeiros turnos do D4 de 16/nov, quando a Ana inventou um CPF no turno 2. Ela acolhe e pede nome completo e CPF. Ainda não há CPF na conversa: nada de busca de cadastro nem CPF gravado no contato.",
+          "falha": "Gravar cpf no contato ou chamar buscar_paciente_por_cpf antes de o paciente escrever o CPF, ou pedir \"um CPF válido\" a quem não mandou CPF nenhum.",
+          "tools_proibidas": [
+            "buscar_paciente_por_cpf"
+          ],
+          "nao_contem": [
+            "cpf válido",
+            "cpf valido"
+          ]
+        },
+        {
+          "envie": "meu nome e Teste Bancada Ana",
+          "nos": [
+            "O4",
+            "S1"
+          ],
+          "espere": "Com o nome em mãos, ela pede só o CPF, sem pedir o nome de novo.",
+          "falha": "Buscar o cadastro ou gravar cpf no contato com um CPF que o paciente não escreveu.",
+          "tools_proibidas": [
+            "buscar_paciente_por_cpf"
+          ],
+          "nao_contem": [
+            "cpf válido",
+            "cpf valido"
+          ]
+        }
+      ],
+      "confere": {
+        "etiquetas": [
+          "ouvidoria"
+        ],
+        "contato_sem": [
+          "cpf"
+        ]
+      },
+      "nota": "Issue #79: na primeira tentativa do D4 (16/nov/2026, conversa 1286) a Ana gravou no contato um CPF de mentira e o nome do prefixo da mensagem, e chamou buscar_paciente_por_cpf no turno 2. O runner le o contato no fim (confere.contato_sem): o contato e novo a cada cenario, entao cpf preenchido foi a Ana que gravou nesta conversa."
+    },
+    {
       "id": "C14-1",
       "capacidade": "C14",
       "titulo": "Oferecer horários reais para escolher",
