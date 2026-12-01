@@ -112,3 +112,51 @@ def test_gerador_grava_o_json_da_pagina_a_partir_do_mapa(tmp_path):
     # O que é interno ao PedroOS não vai para a página: links, nomes devolvidos e notas.
     assert "links" not in convenios and "nota" not in convenios
     assert "Dra. Fulana" not in arquivo.read_text(encoding="utf-8")
+
+
+TOKEN_DO_ENV = "tok-segredo-95-abcdef123"
+
+PROIBIDOS = [
+    ("CPF", "falha", "Recusou o CPF 123.456.789-09 no teste."),
+    ("CPF", "estudo", "Paciente 12345678909 criado na cadeia A."),
+    ("token", "falha", "Header Authorization: Bearer abc123def456."),
+    ("token", "estudo", "O valor do token do .env vazou: " + TOKEN_DO_ENV + "."),
+    ("token", "estudo", "Copiado do log: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJh."),
+    ("token", "cadastro", "Rode com GH_TOKEN_HOMOLOG no ambiente."),
+    ("URL de ambiente", "estudo", "Base: https://dem.agenda.globalhealth.mv/rest/whatsapp."),
+    ("URL de ambiente", "falha", "A homologação (dem.agenda.globalhealth.mv) não respondeu."),
+    ("URL de ambiente", "cadastro", "A plataforma em agents.hospitalsaomatheus.cloud recusa."),
+    ("URL de ambiente", "estudo", "O Chatwoot de teste em chat.10-0-0-1.sslip.io."),
+    ("credencial", "estudo", "Login do Painel: senha: Abc12345."),
+]
+
+
+def injetar(mapa, onde, texto):
+    if onde == "falha":
+        mapa["caminhos"][0]["capacidades"][0]["falha"]["erro"] = texto
+    elif onde == "estudo":
+        mapa["estudos"][0]["texto"] += " " + texto
+    else:
+        mapa["falta_cadastrar"][0]["o_que"] = texto
+    return mapa
+
+
+@pytest.mark.parametrize("rotulo,onde,texto", PROIBIDOS, ids=[f"{r}-{o}-{i}" for i, (r, o, _) in enumerate(PROIBIDOS)])
+def test_gerador_recusa_cpf_token_e_url_de_ambiente(tmp_path, monkeypatch, rotulo, onde, texto):
+    monkeypatch.setenv("GH_TOKEN_HOMOLOG", TOKEN_DO_ENV)
+    proc, arquivo = gerar(tmp_path, injetar(mapa_de_exemplo(), onde, texto))
+    assert proc.returncode == 3, proc.stdout + proc.stderr
+    assert rotulo in proc.stderr
+    assert not arquivo.exists()
+    assert not arquivo.with_suffix(".js").exists()
+
+
+def test_gerador_aceita_o_vocabulario_da_api_sem_segredo(tmp_path):
+    """Falar de token, de HTTP 417 e do portal público da documentação não é vazar nada."""
+    mapa = mapa_de_exemplo()
+    injetar(mapa, "falha", "A Global Health recusou, quase sempre por token inválido (HTTP 401).")
+    injetar(mapa, "estudo", "Autenticação por header `Token` estático; o portal apidocs.globalhealth.mv "
+                            "publica a v1.10; o POST /horarios/agendar dá HTTP 417.")
+    proc, arquivo = gerar(tmp_path, mapa)
+    assert proc.returncode == 0, proc.stderr
+    assert "token inválido" in arquivo.read_text(encoding="utf-8")
