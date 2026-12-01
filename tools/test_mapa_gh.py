@@ -674,3 +674,67 @@ def test_capacidade_com_card_traz_envio_dias_e_cobranca(github_falso, historico)
     assert f"{dias} dias" in pedido["cobranca"]
     assert "Perguntar ao TI" not in pedido["cobranca"]
     assert all(len(linha) <= 60 for linha in linhas)
+
+
+def test_cobranca_nao_tem_travessao_nem_dado_de_paciente(github_falso, historico):
+    titulo = (f"Perguntar ao TI do hospital: agenda da sonda {CPF_SONDA} — telefone "
+              f"{TELEFONE_SONDA} – CPF 663.011.027-70")
+    github_falso({"5": {"number": 5, "state": "OPEN", "title": titulo, "body": COMUNICACAO_5}})
+    mapa = saida(rodar("mapa", historico=historico))
+
+    cobranca = cap(mapa, "exames")["pedido"]["cobranca"]
+    assert "agenda da sonda" in cobranca  # a varredura olha uma cobrança que tem o assunto
+    assert "—" not in cobranca and "–" not in cobranca
+    assert not varrer(cobranca), varrer(cobranca)
+
+
+def test_sem_resposta_do_github_no_prazo_o_pedido_sai_sem_dado(github_falso, historico, monkeypatch):
+    github_falso({"5": {"number": 5, "state": "OPEN", "title": "Exames", "body": COMUNICACAO_5}}, demora=10)
+    monkeypatch.setenv("MAPA_GITHUB_PRAZO", "1")
+
+    inicio = time.monotonic()
+    r = rodar("mapa", historico=historico)
+    gasto = time.monotonic() - inicio
+
+    assert r.returncode == 0, r.stderr
+    mapa = saida(r)
+    assert gasto < 6
+    assert cap(mapa, "exames")["pedido"] == {"sem_dado": True}
+    assert cap(mapa, "agendar")["pedido"] == {"sem_dado": True}
+    assert len(capacidades(mapa)) == 24
+
+
+def test_capacidade_vermelha_sem_card_traz_falta_abrir_pedido(historico):
+    mapa = saida(rodar("mapa", historico=historico))
+
+    instrucoes = cap(mapa, "instrucoes_horario")  # semente de 16/11: HTTP 500, sem card
+    assert instrucoes["card"] is None and instrucoes["ultimo_estado"]["cor"] == "vermelho"
+    assert instrucoes["pedido"] == {"falta_abrir": True}
+    cpf = cap(mapa, "pessoa_por_cpf")  # sem card e não vermelha: nada a pedir
+    assert cpf["card"] is None and cpf["ultimo_estado"]["cor"] != "vermelho"
+    assert cpf["pedido"] is None
+
+
+def test_estudos_saem_em_trechos_com_titulo_e_a_lista_do_que_falta_cadastrar(historico):
+    mapa = saida(rodar("mapa", historico=historico))
+
+    estudos = mapa["estudos"]
+    assert {e["fonte"] for e in estudos} == {"ana/api-mv/cadeias-gh.md",
+                                             "ana/api-mv/perguntas-global-health.md"}
+    assert all(set(e) == {"fonte", "titulo", "texto"} and e["titulo"] and e["texto"] for e in estudos)
+    titulos = [e["titulo"] for e in estudos]
+    assert "Cadeia D: agendar consulta (a vitrine, bloqueada no elo 1)" in titulos
+    assert "Perguntas para o TI do hospital (esquemas MVBIKE e MVINTEGRA)" in titulos
+    assert not any(t.startswith("#") for t in titulos)
+    cadeia_e = next(e for e in estudos if e["titulo"].startswith("Cadeia E"))
+    assert "Cadeia F" not in cadeia_e["texto"]
+
+    # Semente de 16/11: exames vazio (amarelo), agendar 417 (vermelho), especialidades ok (verde).
+    falta = {f["capacidade"]: f for f in mapa["falta_cadastrar"]}
+    assert {"exames", "agendar"} <= set(falta)
+    assert "especialidades" not in falta and "instrucoes_horario" not in falta
+    for item in mapa["falta_cadastrar"]:
+        assert set(item) == {"capacidade", "o_que", "onde"} and item["o_que"]
+        assert item["onde"] in ("SoulMV", "Painel GH", "SoulMV e Painel GH")
+        assert cap(mapa, item["capacidade"])["ultimo_estado"]["cor"] in ("amarelo", "vermelho")
+    assert falta["agendar"]["onde"] == "SoulMV"

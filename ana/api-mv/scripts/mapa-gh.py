@@ -591,6 +591,36 @@ def anotar_pedidos(caminhos):
         c["pedido"] = pedido(c, c["ultimo_estado"], cards, hoje)
 
 
+# Estudos e o que falta cadastrar (issue #93)
+
+
+ESTUDOS = ("ana/api-mv/cadeias-gh.md", "ana/api-mv/perguntas-global-health.md")
+
+
+def trechos(fonte):
+    """Um estudo em trechos para a busca: cada titulo (#, ## ou ###) com o texto ate o proximo."""
+    partes, titulo, linhas, cerca = [], None, [], False
+    for linha in [*(RAIZ / fonte).read_text(encoding="utf-8").splitlines(), "# fim"]:
+        cerca = cerca != linha.startswith("```")
+        cabeca = None if cerca else re.match(r"#{1,3} (.+)", linha)
+        if not cabeca:
+            linhas.append(linha)
+            continue
+        texto = "\n".join(linhas).strip()
+        if titulo and texto:
+            partes.append({"fonte": fonte, "titulo": titulo, "texto": texto})
+        titulo, linhas = cabeca.group(1).strip(), []
+    return partes
+
+
+def falta_cadastrar(cat, caminhos):
+    """Capacidades amarelas ou vermelhas cuja origem e cadastro no SoulMV ou no Painel GH."""
+    cadastro = cat.get("cadastro", {})
+    return [{"capacidade": c["id"], **cadastro[c["id"]]}
+            for caminho in caminhos for c in caminho["capacidades"]
+            if c["id"] in cadastro and c["ultimo_estado"]["cor"] in ("amarelo", "vermelho")]
+
+
 # Os tres usos
 
 
@@ -604,7 +634,9 @@ def cmd_mapa():
                                                     for c in caps]})
     anotar_pedidos(caminhos)
     emitir({"versao_contrato": cat["versao_contrato"], "ambiente": "homologacao",
-            "caminhos": caminhos, "cadeias": cat["cadeias"], "historico": resumo_historico(cat, historico)})
+            "caminhos": caminhos, "cadeias": cat["cadeias"], "historico": resumo_historico(cat, historico),
+            "estudos": [t for fonte in ESTUDOS for t in trechos(fonte)],
+            "falta_cadastrar": falta_cadastrar(cat, caminhos)})
 
 
 def cmd_testar(cap_id):
