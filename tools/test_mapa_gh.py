@@ -15,8 +15,10 @@ import sys
 import threading
 import time
 import urllib.parse
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -598,3 +600,77 @@ def test_varredura_reprova_cpf_nome_de_paciente_e_token_na_saida(gh, historico):
     assert "CARDIOLOGIA" in saidas[4]  # a varredura olha uma saída que tem conteúdo
     for texto in saidas:
         assert texto and not varrer(texto), varrer(texto)
+
+
+# Issue #93: pedido, cobrança, estudos e o que falta cadastrar no `mapa`.
+# O `mapa` lê o card no GitHub pelo `gh`; aqui um `gh` falso no PATH responde.
+
+GH_FALSO = """#!{python}
+import json, os, sys, time
+dados = json.loads(open(os.environ["FALSO_GITHUB"], encoding="utf-8").read())
+time.sleep(dados.get("demora", 0))
+args = sys.argv[1:]
+if args[:2] != ["issue", "view"]:
+    sys.exit(2)
+issue = dados.get("issues", {{}}).get(args[2].lstrip("#"))
+if issue is None:
+    print("could not resolve to an issue", file=sys.stderr)
+    sys.exit(1)
+print(json.dumps(issue))
+"""
+
+COMUNICACAO_5 = """## Contexto
+
+Texto.
+
+## Comunicação (ADR-0036)
+
+Para quem: o analista de TI do hospital.
+Pedido enviado: 16/nov/2026, por WhatsApp, no grupo, marcando o analista.
+Como saber que acabou: `GET /exames` devolve pelo menos um item com agenda.
+
+## Critérios
+"""
+
+
+@pytest.fixture(autouse=True)
+def github_falso(tmp_path, monkeypatch):
+    """Nenhum teste fala com o GitHub de verdade: o `gh` do PATH é o falso."""
+    pasta = tmp_path / "bin-github"
+    pasta.mkdir()
+    gh_falso = pasta / "gh"
+    gh_falso.write_text(GH_FALSO.format(python=sys.executable), encoding="utf-8")
+    gh_falso.chmod(0o755)
+    dados = tmp_path / "github.json"
+    dados.write_text(json.dumps({"issues": {}}), encoding="utf-8")
+    monkeypatch.setenv("PATH", f"{pasta}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FALSO_GITHUB", str(dados))
+
+    def responder(issues, demora=0):
+        dados.write_text(json.dumps({"issues": issues, "demora": demora}), encoding="utf-8")
+    return responder
+
+
+def cap(mapa, cap_id):
+    return next(c for c in capacidades(mapa) if c["id"] == cap_id)
+
+
+def test_capacidade_com_card_traz_envio_dias_e_cobranca(github_falso, historico):
+    github_falso({"5": {"number": 5, "state": "OPEN", "body": COMUNICACAO_5,
+                        "title": "Perguntar ao TI do hospital: agenda de exame no SoulMV de teste"}})
+    mapa = saida(rodar("mapa", historico=historico))
+
+    pedido = cap(mapa, "exames")["pedido"]
+    hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    dias = (hoje - date(2026, 11, 16)).days
+    assert pedido["issue"] == "#5"
+    assert pedido["titulo"] == "Perguntar ao TI do hospital: agenda de exame no SoulMV de teste"
+    assert pedido["enviado_em"] == "2026-11-16"
+    assert pedido["dias"] == dias
+    linhas = pedido["cobranca"].splitlines()
+    assert linhas[0].startswith("Fala")
+    assert linhas[-1] == "Qualquer coisa me chama."
+    assert "16/11" in pedido["cobranca"] and "agenda de exame no SoulMV de teste" in pedido["cobranca"]
+    assert f"{dias} dias" in pedido["cobranca"]
+    assert "Perguntar ao TI" not in pedido["cobranca"]
+    assert all(len(linha) <= 60 for linha in linhas)
