@@ -133,7 +133,8 @@ def sem_literais(doc):
 
 
 def avisar_vocabulario(doc):
-    texto = json.dumps(sem_literais(doc), ensure_ascii=False)
+    # a marca da fonte (caminhos de arquivo) não aparece na página: fica fora do aviso
+    texto = json.dumps(sem_literais({k: v for k, v in doc.items() if k != "fonte"}), ensure_ascii=False)
     vistos = {}
     for m in VOCABULARIO_TECNICO.finditer(texto):
         chave = m.group(0).lower()
@@ -194,23 +195,37 @@ def familia_do_host(url):
     return "desconhecida"
 
 
-def ler_plataforma(env):
-    """Lê /api/v1/tools na plataforma. Devolve só o que o retrato precisa: nome, id e família."""
+def _pedir_plataforma(env, rota):
     token = env.get("AGENTS_API_TOKEN", "")
     if not token:
         raise RuntimeError("AGENTS_API_TOKEN ausente no .env da raiz")
     base = env.get("PLATAFORMA_URL", PLATAFORMA_URL_PADRAO).rstrip("/")
     req = urllib.request.Request(
-        base + "/api/v1/tools",
+        base + rota,
         headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
     )
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
-            doc = json.loads(resp.read().decode("utf-8", "replace"))
+            return json.loads(resp.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
         raise RuntimeError("a plataforma respondeu HTTP %s" % e.code)
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise RuntimeError("não alcançou a plataforma: %s" % getattr(e, "reason", e))
+
+
+def ler_agente(env):
+    """Lê o agente da Ana. Devolve só o nome do modelo e o prompt no ar (para conferir com a fonte)."""
+    doc = _pedir_plataforma(env, "/api/v1/agents/1")
+    agente = doc.get("agent", doc)
+    modelo = (agente.get("modelConfig") or {}).get("model")
+    if not modelo:
+        raise RuntimeError("a plataforma respondeu o agente sem o modelo")
+    return modelo, agente.get("systemPrompt") or ""
+
+
+def ler_plataforma(env):
+    """Lê /api/v1/tools na plataforma. Devolve só o que o retrato precisa: nome, id e família."""
+    doc = _pedir_plataforma(env, "/api/v1/tools")
     brutas = doc.get("tools", doc if isinstance(doc, list) else [])
     vivas = []
     for t in brutas:
@@ -572,11 +587,17 @@ def montar(args):
     grants = ler_json(DADOS_OS / "grants-medida.json")
 
     vivas = None
+    modelo = None
     if args.sem_plataforma:
         print("AVISO: --sem-plataforma: as ferramentas saem marcadas como não lidas. Não publique este retrato.")
     else:
-        vivas = ler_plataforma(ler_env())
+        env = ler_env()
+        vivas = ler_plataforma(env)
         print("plataforma lida: %d ferramentas" % len(vivas))
+        modelo, no_ar = ler_agente(env)
+        compilado = (RAIZ / "ana" / "prompt" / "prompt-compilado.md").read_text(encoding="utf-8")
+        if no_ar != compilado:
+            print("AVISO: o prompt no ar não é o ana/prompt/prompt-compilado.md. O Retrato retrata a fonte.")
 
     concedidas, conferido_em, como = concessao(cur, grants, vivas)
     ferramentas = montar_ferramentas(vivas or [], concedidas, circ, sop, cur, vivas is not None)
@@ -586,6 +607,7 @@ def montar(args):
         "gerado_em": datetime.date.today().isoformat(),
         "prompt_versao": regras["versao"],
         "prompt_desde": regras["desde"],
+        "modelo": modelo,
         "plataforma_lida": vivas is not None,
         "fonte": {"arquivos": marca_da_fonte(RAIZ)},
         "ferramentas": {nome: {"familia": f["familia"], "concedida": f["concedida"], "existe": f["existe"]}
@@ -606,7 +628,8 @@ def resumo(doc):
     por_fam = {}
     for g in e["busca"]["grupos"]:
         por_fam[g["id"]] = len(g["ferramentas"])
-    print("retrato de %s, regras %s desde %s" % (data_br(doc["gerado_em"]), doc["prompt_versao"], data_br(doc["prompt_desde"])))
+    print("retrato de %s, regras %s desde %s, modelo %s" % (
+        data_br(doc["gerado_em"]), doc["prompt_versao"], data_br(doc["prompt_desde"]), doc.get("modelo")))
     print("  capacidades: %d (%s)" % (e["faz"]["total"], ", ".join("%s %d" % kv for kv in e["faz"]["placar"].items())))
     print("  nós do SOP: %d em %d raias, %d arestas; seções do prompt: %d" % (
         len(e["regras"]["nos"]), len(e["regras"]["raias"]), len(e["regras"]["arestas"]), len(e["regras"]["secoes"])))

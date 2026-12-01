@@ -201,7 +201,8 @@
   /* ---------- esfera 2: as regras ---------- */
   async function renderRegras(r) {
     document.getElementById("regras-desde").textContent =
-      "Regras em vigor desde " + dataBr(r.desde) + " (versão " + r.versao + ")";
+      "Regras em vigor desde " + dataBr(r.desde) + " (versão " + r.versao + ")" +
+      (DOC.modelo ? ", lidas pelo modelo " + DOC.modelo : "");
     document.getElementById("regras-selos").innerHTML =
       '<span class="chip neutro">' + r.nos.length + " passos</span>" +
       '<span class="chip neutro">' + r.raias.length + " raias</span>" +
