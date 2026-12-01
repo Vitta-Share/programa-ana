@@ -572,8 +572,64 @@ def cmd_rodada(quem):
             "diferenca": diferenca(anterior, execucao)})
 
 
+# O prompt em secoes (issue #92): o compilado com as secoes @gated:P6 no lugar delas
+
+
+RAIZ = Path(__file__).resolve().parents[3]
+SOP_FLUXO = RAIZ / "os" / "dados" / "sop-fluxo.json"  # a versao carimbada, a mesma do Retrato
+
+
+def pasta_prompt():
+    return Path(os.environ.get("GH_MAPA_PROMPT") or RAIZ / "ana" / "prompt")
+
+
+def prompt_com_p6(pasta):
+    """O compilado com os trechos @gated:P6 dos blocos-fonte, ainda marcados."""
+    import importlib.util
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location("compilar_prompt", pasta / "compilar.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo.compilar(True)
+
+
+def secoes_do_prompt(texto):
+    """Cada titulo de nivel 2 a 4, na ordem, com o Markdown ate o proximo titulo."""
+    secoes, cerca, desligado = [], False, False
+    for linha in texto.splitlines():
+        if linha.startswith("```"):
+            cerca = not cerca
+        if not cerca and re.match(r"<!-- @gated:\S+", linha):
+            desligado = True
+            continue
+        if not cerca and re.match(r"<!-- @/gated:\S+", linha):
+            desligado = False
+            continue
+        m = None if cerca else re.match(r"(#{2,4}) (.+)", linha)
+        if m:
+            secoes.append({"nivel": len(m.group(1)), "titulo": m.group(2).strip(), "desligada": desligado,
+                           "linhas": []})
+        elif secoes and not (not cerca and re.fullmatch(r"\s*<!--.*-->\s*", linha)):
+            secoes[-1]["linhas"].append(linha)
+    return [{"nivel": s["nivel"], "titulo": s["titulo"], "ancora": ancora(s["titulo"]),
+             "desligada": s["desligada"], "markdown": "\n".join(s["linhas"]).strip("\n")}
+            for s in secoes]
+
+
+def ancora(titulo):
+    return titulo
+
+
+def cmd_prompt():
+    meta = json.loads(SOP_FLUXO.read_text(encoding="utf-8"))["meta"]
+    secoes = secoes_do_prompt(prompt_com_p6(pasta_prompt()))
+    emitir({"versao": meta["versao_prompt"], "data": meta["prompt_exportado_em"], "secoes": secoes})
+
+
 def main(argv):
     try:
+        if argv[:1] == ["prompt"]:
+            cmd_prompt()
         if argv[:1] == ["mapa"]:
             cmd_mapa()
         if argv[:1] == ["testar"] and len(argv) == 2:
@@ -585,7 +641,7 @@ def main(argv):
             cmd_rodada(quem)
     except Recusa as e:
         emitir({"erro": str(e)}, 2)
-    emitir({"erro": "uso: mapa | testar <capacidade> | rodada [--quem botao|sessao]"}, 2)
+    emitir({"erro": "uso: mapa | testar <capacidade> | rodada [--quem botao|sessao] | prompt"}, 2)
 
 
 if __name__ == "__main__":
