@@ -116,3 +116,19 @@ def test_cada_ferramenta_da_global_health_citada_aponta_para_a_capacidade_certa(
     assert saida["capacidades"]["agendar"] == ["2-5-finalizacao-do-agendamento-agenda-online"]
     assert saida["capacidades"]["horarios"] == ferramentas["consultar_horarios_livres"]["secoes"]
     assert saida["capacidades"]["subplanos"] == []
+
+
+def test_saida_do_prompt_passa_pela_trava_contra_cpf_telefone_e_token(tmp_path):
+    for arquivo in PROMPT.iterdir():
+        if arquivo.suffix in (".py", ".md"):
+            shutil.copy(arquivo, tmp_path / arquivo.name)
+    token = "tok-falso-92-abcdef"
+    vazado = ("\n\n## Dados vazados\n\nCPF 66301102770, de novo 663.011.027-70, "
+              f"telefone 5521999990000 e o token {token}.\n")
+    nucleo = tmp_path / "nucleo-comum.md"
+    nucleo.write_text(nucleo.read_text(encoding="utf-8") + vazado, encoding="utf-8")
+    bruto, saida = rodar_prompt(pasta=tmp_path, token=token)
+    secao = next(s for s in saida["secoes"] if s["titulo"] == "Dados vazados")
+    assert secao["markdown"].count("***") == 4
+    for segredo in ("66301102770", "663.011.027-70", "5521999990000", token):
+        assert segredo not in bruto

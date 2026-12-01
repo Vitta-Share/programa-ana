@@ -5,6 +5,7 @@ Uso (saida sempre em JSON):
   python3 ana/api-mv/scripts/mapa-gh.py mapa                  # catalogo + ultimo estado + Historico
   python3 ana/api-mv/scripts/mapa-gh.py testar <capacidade>   # uma leitura ao vivo, resumida
   python3 ana/api-mv/scripts/mapa-gh.py rodada [--quem botao]  # todas as leituras, grava uma Execucao
+  python3 ana/api-mv/scripts/mapa-gh.py prompt                # o prompt em secoes, ligado as capacidades
 
 O catalogo curado mora em ana/api-mv/mapa-gh.json. O Historico mora no estado local do
 PedroOS (${PEDROOS_GLOBAL_HEALTH:-~/.pedroos/global-health/ana.jsonl}), uma Execucao por linha.
