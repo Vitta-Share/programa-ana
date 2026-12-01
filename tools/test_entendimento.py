@@ -81,12 +81,39 @@ def mapa_de_exemplo():
     }
 
 
-def gerar(tmp_path, mapa):
+def prompt_de_exemplo():
+    """Saída do uso `prompt` do mapa-gh.py (issue #92), encolhida."""
+    secoes = [
+        {"nivel": 2, "titulo": "Regras globais", "ancora": "regras-globais", "desligada": False,
+         "markdown": "1. **Urgência primeiro.** Nunca diagnosticar.\n2. Uma pergunta por mensagem."},
+        {"nivel": 3, "titulo": "3.2 Verificar cobertura", "ancora": "3-2-verificar-cobertura", "desligada": False,
+         "markdown": "Chame `consultar_convenios_agenda` com o id.\n\n| Etapa | Quando |\n|---|---|\n"
+                     "| NOVO CONTATO | Primeiro contato |"},
+        {"nivel": 4, "titulo": "2.5 Finalização do agendamento", "ancora": "2-5-finalizacao-do-agendamento",
+         "desligada": True,
+         "markdown": "- PASSO F2: conferir com `listar_agendamentos`.\n- PASSO F3: executar agendar_horario uma vez."},
+    ]
+    return {
+        "versao": "v7.2", "data": "2026-11-16", "secoes": secoes,
+        "ferramentas": {
+            "consultar_convenios_agenda": {"capacidade": "convenios", "secoes": ["3-2-verificar-cobertura"]},
+            "listar_agendamentos": {"capacidade": "listar_agendamentos",
+                                    "secoes": ["2-5-finalizacao-do-agendamento"]},
+            "agendar_horario": {"capacidade": "agendar", "secoes": ["2-5-finalizacao-do-agendamento"]},
+        },
+        "capacidades": {"convenios": ["3-2-verificar-cobertura"], "agendar": ["2-5-finalizacao-do-agendamento"],
+                        "listar_agendamentos": ["2-5-finalizacao-do-agendamento"], "pessoa_por_cpf": []},
+    }
+
+
+def gerar(tmp_path, mapa, prompt=None):
     entrada = tmp_path / "mapa.json"
     entrada.write_text(json.dumps(mapa, ensure_ascii=False), encoding="utf-8")
+    do_prompt = tmp_path / "prompt.json"
+    do_prompt.write_text(json.dumps(prompt or prompt_de_exemplo(), ensure_ascii=False), encoding="utf-8")
     saida = tmp_path / "dados"
-    proc = subprocess.run([sys.executable, str(GERADOR), "--entrada", str(entrada), "--saida", str(saida)],
-                          capture_output=True, text=True, timeout=60)
+    proc = subprocess.run([sys.executable, str(GERADOR), "--entrada", str(entrada), "--prompt", str(do_prompt),
+                           "--saida", str(saida)], capture_output=True, text=True, timeout=60)
     return proc, saida / "entendimento.json"
 
 
@@ -117,6 +144,58 @@ def test_gerador_grava_o_json_da_pagina_a_partir_do_mapa(tmp_path):
     # O que é interno ao PedroOS não vai para a página: links, nomes devolvidos e notas.
     assert "links" not in convenios and "nota" not in convenios
     assert "Dra. Fulana" not in arquivo.read_text(encoding="utf-8")
+
+
+def test_gerador_leva_o_prompt_com_versao_e_todos_os_titulos(tmp_path):
+    proc, arquivo = gerar(tmp_path, mapa_de_exemplo())
+    assert proc.returncode == 0, proc.stderr
+    prompt = json.loads(arquivo.read_text(encoding="utf-8"))["prompt"]
+
+    assert prompt["versao"] == "v7.2" and prompt["data"] == "2026-11-16"
+    assert [(s["nivel"], s["titulo"], s["ancora"], s["desligada"]) for s in prompt["secoes"]] == [
+        (2, "Regras globais", "regras-globais", False),
+        (3, "3.2 Verificar cobertura", "3-2-verificar-cobertura", False),
+        (4, "2.5 Finalização do agendamento", "2-5-finalizacao-do-agendamento", True),
+    ]
+
+
+def test_ferramenta_citada_leva_ao_no_do_mapa_e_o_no_volta_a_secao(tmp_path):
+    proc, arquivo = gerar(tmp_path, mapa_de_exemplo())
+    assert proc.returncode == 0, proc.stderr
+    doc = json.loads(arquivo.read_text(encoding="utf-8"))
+    html = {s["ancora"]: s["html"] for s in doc["prompt"]["secoes"]}
+
+    assert ('<a class="ferramenta" href="#mapa/convenios" data-cap="convenios">consultar_convenios_agenda</a>'
+            in html["3-2-verificar-cobertura"])
+    final = html["2-5-finalizacao-do-agendamento"]
+    assert 'href="#mapa/listar_agendamentos" data-cap="listar_agendamentos">listar_agendamentos</a>' in final
+    assert 'href="#mapa/agendar" data-cap="agendar">agendar_horario</a>' in final
+    assert final.count('class="ferramenta"') == 2
+
+    caps = doc["capacidades"]
+    assert caps["convenios"]["secoes_prompt"] == [{"ancora": "3-2-verificar-cobertura",
+                                                   "titulo": "3.2 Verificar cobertura"}]
+    assert caps["agendar"]["secoes_prompt"] == [{"ancora": "2-5-finalizacao-do-agendamento",
+                                                 "titulo": "2.5 Finalização do agendamento"}]
+    assert caps["pessoa_por_cpf"]["secoes_prompt"] == []
+
+
+def test_secao_do_prompt_vira_html_legivel(tmp_path):
+    """Lista, negrito, código e tabela do Markdown aparecem como no Obsidian, com o texto escapado."""
+    prompt = prompt_de_exemplo()
+    prompt["secoes"][0]["markdown"] += "\n\n> Nota <b>crua</b> & solta.\n\n```\nnome: 2 palavras\n```\n\n---"
+    proc, arquivo = gerar(tmp_path, mapa_de_exemplo(), prompt)
+    assert proc.returncode == 0, proc.stderr
+    html = {s["ancora"]: s["html"] for s in json.loads(arquivo.read_text(encoding="utf-8"))["prompt"]["secoes"]}
+
+    regras = html["regras-globais"]
+    assert regras.startswith("<ol><li><strong>Urgência primeiro.</strong> Nunca diagnosticar.</li>"
+                             "<li>Uma pergunta por mensagem.</li></ol>")
+    assert "<blockquote><p>Nota &lt;b&gt;crua&lt;/b&gt; &amp; solta.</p></blockquote>" in regras
+    assert regras.endswith("<pre><code>nome: 2 palavras</code></pre><hr>")
+    assert "<table><thead><tr><th>Etapa</th><th>Quando</th></tr></thead>" in html["3-2-verificar-cobertura"]
+    assert "<tr><td>NOVO CONTATO</td><td>Primeiro contato</td></tr>" in html["3-2-verificar-cobertura"]
+    assert html["2-5-finalizacao-do-agendamento"].startswith("<ul><li>PASSO F2: conferir com <code>")
 
 
 TOKEN_DO_ENV = "tok-segredo-95-abcdef123"
@@ -167,6 +246,30 @@ def test_gerador_aceita_o_vocabulario_da_api_sem_segredo(tmp_path):
     assert "token inválido" in arquivo.read_text(encoding="utf-8")
 
 
+def test_travessao_do_prompt_vai_escapado_nos_dados(tmp_path):
+    """O prompt cita as colunas do kanban como estão na plataforma, com travessão: o dado fica igual,
+    mas o arquivo publicado leva o escape, e o lint de travessão do CI continua valendo na pasta."""
+    prompt = prompt_de_exemplo()
+    prompt["secoes"][1]["markdown"] += "\n| EM ATENDIMENTO \u2014 ANA | Iniciou \u2013 já |"
+    proc, arquivo = gerar(tmp_path, mapa_de_exemplo(), prompt)
+    assert proc.returncode == 0, proc.stderr
+    for gravado in (arquivo, arquivo.with_suffix(".js")):
+        bruto = gravado.read_text(encoding="utf-8")
+        assert "\u2014" not in bruto and "\u2013" not in bruto, gravado.name
+    secao = json.loads(arquivo.read_text(encoding="utf-8"))["prompt"]["secoes"][1]["html"]
+    assert "<td>EM ATENDIMENTO \u2014 ANA</td><td>Iniciou \u2013 já</td>" in secao
+
+
+def test_gerador_recusa_segredo_no_prompt(tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN_HOMOLOG", TOKEN_DO_ENV)
+    prompt = prompt_de_exemplo()
+    prompt["secoes"][2]["markdown"] += "\n- Header: " + TOKEN_DO_ENV
+    proc, arquivo = gerar(tmp_path, mapa_de_exemplo(), prompt)
+    assert proc.returncode == 3, proc.stdout + proc.stderr
+    assert "/prompt/secoes[2]/html" in proc.stderr
+    assert not arquivo.exists()
+
+
 PAGINA = RAIZ / "entendimento"
 ARQUIVOS_DA_PAGINA = sorted(p for p in PAGINA.rglob("*") if p.suffix in (".html", ".css", ".js", ".json"))
 CHAMADA_DE_REDE = re.compile(r"\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\bimport\s*\(|"
@@ -204,3 +307,43 @@ def test_dados_gravados_passam_pela_trava(tmp_path):
     js = (PAGINA / "dados" / "entendimento.js").read_text(encoding="utf-8")
     assert json.loads(js.removeprefix("window.ENTENDIMENTO = ").rstrip().rstrip(";")) == doc
     assert trava.varrer(doc) == []
+
+
+def titulos_do_compilado():
+    """Os títulos de nível 2 a 4 do ana/prompt/prompt-compilado.md, fora de bloco de código."""
+    achados, cerca = [], False
+    for linha in (RAIZ / "ana" / "prompt" / "prompt-compilado.md").read_text(encoding="utf-8").splitlines():
+        if linha.startswith("```"):
+            cerca = not cerca
+        m = re.match(r"(#{2,4}) (.+)", linha)
+        if m and not cerca:
+            achados.append(m.group(2).strip())
+    return achados
+
+
+def test_dados_gravados_tem_todos_os_titulos_do_compilado_e_os_links_fecham():
+    """Vermelho aqui depois de mudar o prompt: rode python3 entendimento/gerar.py e comite os dados."""
+    doc = json.loads((PAGINA / "dados" / "entendimento.json").read_text(encoding="utf-8"))
+    secoes = doc["prompt"]["secoes"]
+    titulos = iter(s["titulo"] for s in secoes)
+    faltam = [t for t in titulos_do_compilado() if t not in titulos]
+    assert faltam == [], "títulos do compilado fora do sumário, ou fora de ordem"
+    assert any(s["desligada"] for s in secoes), "as seções da P6 sumiram da aba Prompt"
+
+    ancoras = {s["ancora"] for s in secoes}
+    for s in secoes:
+        for cap in re.findall(r'href="#mapa/([^"]+)"', s["html"]):
+            assert cap in doc["capacidades"], (s["ancora"], cap)
+    ligadas = 0
+    for cap, c in doc["capacidades"].items():
+        for alvo in c["secoes_prompt"]:
+            assert alvo["ancora"] in ancoras, (cap, alvo)
+            ligadas += 1
+    assert ligadas >= 10
+
+
+def test_pagina_tem_as_abas_mapa_e_prompt():
+    html = (PAGINA / "index.html").read_text(encoding="utf-8")
+    assert re.findall(r'data-aba="(\w+)"', html) == ["mapa", "prompt"]
+    for id_ in ("aba-prompt", "sumario", "secoes", "prompt-versao"):
+        assert f'id="{id_}"' in html, id_

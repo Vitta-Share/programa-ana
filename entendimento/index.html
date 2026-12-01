@@ -23,7 +23,8 @@
 </header>
 
 <nav class="abas" role="tablist" aria-label="Abas do Entendimento">
-  <button class="aba ativa" role="tab" aria-selected="true" aria-controls="aba-mapa" id="aba-mapa-botao">Mapa</button>
+  <button class="aba ativa" role="tab" aria-selected="true" aria-controls="aba-mapa" id="aba-mapa-botao" data-aba="mapa">Mapa</button>
+  <button class="aba" role="tab" aria-selected="false" aria-controls="aba-prompt" id="aba-prompt-botao" data-aba="prompt">Prompt</button>
 </nav>
 
 <main id="aba-mapa" role="tabpanel" aria-labelledby="aba-mapa-botao">
@@ -57,6 +58,21 @@
       <ul class="falta" id="falta"></ul>
     </div>
   </section>
+</main>
+
+<main id="aba-prompt" class="prompt" role="tabpanel" aria-labelledby="aba-prompt-botao" hidden>
+  <nav class="sumario" aria-label="Sumário do prompt">
+    <p class="rotulo">Sumário</p>
+    <ol id="sumario"></ol>
+  </nav>
+  <article class="texto-prompt">
+    <header class="prompt-cabeca">
+      <p class="rotulo">Prompt da Ana</p>
+      <p class="prompt-versao" id="prompt-versao"></p>
+      <p class="explica">O prompt compilado, seção por seção. As seções em cinza ficam desligadas até a P6. Cada ferramenta citada leva ao nó dela no Mapa.</p>
+    </header>
+    <div id="secoes"></div>
+  </article>
 </main>
 
 <aside class="ficha" id="ficha" role="tooltip" hidden></aside>

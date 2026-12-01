@@ -25,3 +25,6 @@ __pycache__/
 ana/api-mv/resultados/**/*.csv
 ana/api-mv/*.xlsx
 contrato/
+
+# Vínculo local do projeto da Vercel (o vercel link grava aqui; cada máquina tem o seu)
+.vercel/
