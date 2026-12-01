@@ -311,7 +311,7 @@ def test_textos_do_entendimento_nao_tem_dado_de_paciente_nem_travessao():
     assert len(novos) > 24 * 7
     for texto in novos:
         assert not varrer(texto), (texto, varrer(texto))
-        assert "—" not in texto and "–" not in texto, texto
+        assert "\u2014" not in texto and "\u2013" not in texto, texto
 
 
 @pytest.fixture
