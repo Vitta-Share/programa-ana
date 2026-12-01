@@ -1,8 +1,8 @@
 {
   "sobre": "Curadoria do Retrato da Ana, lida por gerar.py. Tudo aqui é moldura em linguagem de diretor: o miolo literal (nós do SOP e trechos do prompt) vem dos JSON do Ana OS e não se toca. Sem travessão, sem código de tarefa, sem endereço de ambiente.",
   "concessao": {
-    "conferido_em": "2026-09-09",
-    "como": "Lido na plataforma pela ferramenta de administração, na sessão de 09/09/2026: a lista das ferramentas que o agente da Ana pode chamar.",
+    "conferido_em": "2026-11-16",
+    "como": "Lido na plataforma pela ferramenta de administração, na sessão de 09/09/2026: a lista das ferramentas que o agente da Ana pode chamar. A etiqueta passou a se chamar set_labels, que as regras de 16/11/2026 chamam e a bateria de testes daquele dia exercitou.",
     "http_ids": [
       "1",
       "2",
@@ -21,7 +21,7 @@
       "handoff_to_human",
       "private_note",
       "set_custom_attribute",
-      "assign_label",
+      "set_labels",
       "kanban_move_card",
       "update_kanban_task",
       "skip_reply",
@@ -137,8 +137,8 @@
       "descricao": "Guarda nome, CPF e convênio no contato, para não pedir de novo na conversa seguinte.",
       "ordem": 23
     },
-    "assign_label": {
-      "descricao": "Aplica uma etiqueta à conversa (urgência, ouvidoria, particular, prontuário, fora do horário).",
+    "set_labels": {
+      "descricao": "Aplica uma etiqueta à conversa, uma por vez (urgência, ouvidoria, particular, prontuário, fora do horário).",
       "ordem": 24
     },
     "kanban_move_card": {
@@ -664,7 +664,7 @@
               "paciente": "quanto ta a consulta de cardiologia?",
               "ferramentas": [
                 "consultar_precos_consultas",
-                "assign_label"
+                "set_labels"
               ],
               "ana": "A consulta de Cardiologia é R$ 380. Quer que eu veja os horários disponíveis para você?",
               "nota": "Preço direto, sem diferencial na abertura (o diferencial só aparece na hesitação). Junto vai a etiqueta de paciente particular aquecido."
@@ -789,7 +789,7 @@
               "paciente": "1",
               "ferramentas": [
                 "private_note",
-                "assign_label",
+                "set_labels",
                 "kanban_move_card",
                 "handoff_to_human"
               ],
@@ -842,7 +842,7 @@
               "paciente": "sim, particular",
               "ferramentas": [
                 "buscar_paciente_por_cpf",
-                "assign_label",
+                "set_labels",
                 "kanban_move_card",
                 "handoff_to_human"
               ],
@@ -968,7 +968,7 @@
             "conversa": {
               "ferramentas": [
                 "reagendar_horario",
-                "assign_label"
+                "set_labels"
               ],
               "nota": "Repetir a cadeia de horários, confirmação explícita, uma remarcação só, etiqueta de remarcação."
             }
@@ -983,7 +983,7 @@
               "paciente": "sim, pode cancelar",
               "ferramentas": [
                 "cancelar_agendamento",
-                "assign_label",
+                "set_labels",
                 "private_note"
               ],
               "ana": "Cancelado. Se quiser remarcar, é só me chamar por aqui.",

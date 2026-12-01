@@ -20,6 +20,20 @@ python3 retrato/gerar.py --testar-proibidos
 
 `--dry-run` monta e valida sem gravar. `--sem-plataforma` só serve para testar o HTML: marca as ferramentas como não lidas e não deve ser publicado.
 
+O script também lê o agente na plataforma: o modelo dele vai para o Retrato, ao lado da versão das regras, e um aviso sai se o prompt no ar não for o `ana/prompt/prompt-compilado.md`.
+
+## Retrato em dia a cada mudança de prompt
+
+O manual do aplicativo do hospital lê `retrato/index.html`, `retrato/assets/` e `retrato/dados/retrato.json` pela main. Esses caminhos não mudam sem avisar o PRD do manual (hospital-reunioes#1711).
+
+O `retrato.json` grava a marca da fonte: um hash de cada arquivo que vira Retrato (as partes do prompt em `ana/prompt/`, o prompt compilado, os JSON de `os/dados/` e a `curadoria.json`). O CI roda
+
+```bash
+python3 retrato/gerar.py --conferir
+```
+
+sem token e sem regerar: se o PR mudou o prompt ou um desses dados e não regerou o Retrato, ele fica vermelho. Mudou o prompt? Recure os trechos de `os/dados/sop-fluxo.json` e `os/dados/circuito.json` (todo trecho tem de existir literalmente no `prompt-compilado.md`, e a versão sobe em `meta.versao_prompt`), rode `python3 retrato/gerar.py` e comite o JSON.
+
 ## Conferir local
 
 ```bash

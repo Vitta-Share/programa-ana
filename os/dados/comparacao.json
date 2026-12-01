@@ -1374,7 +1374,7 @@
             "coleta"
           ],
           "estado": "funciona",
-          "tools": "assign_label, kanban_move_card, private_note, handoff_to_human",
+          "tools": "set_labels, kanban_move_card, private_note, handoff_to_human",
           "faz": "Aplica etiqueta do catálogo fechado de 8, move o card na esteira, deixa nota interna e passa para humano na hora certa.",
           "prova": "Todas as baterias e a bancada, onde as etiquetas e o kanban aparecem no trace.",
           "falta": "",

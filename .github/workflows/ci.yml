@@ -20,6 +20,12 @@ jobs:
         run: pip install pyyaml pytest
       - name: Testes de tools/
         run: python -m pytest tools/ -q
+      - name: Retrato em dia com a fonte
+        # O manual do app do hospital lê o Retrato (retrato/dados/retrato.json) pela main.
+        # O CI não tem o token da plataforma e não regera: confere a marca da fonte gravada
+        # no retrato.json contra o prompt (ana/prompt/) e os dados curados deste PR.
+        # Vermelho aqui: rode python3 retrato/gerar.py com o .env da raiz e comite o JSON.
+        run: python3 retrato/gerar.py --conferir
       - name: Lint travessão
         # Travessão (U+2014) e meia-risca (U+2013) no texto que o Pedro, o diretor do
         # hospital e o paciente leem: docs, skills e a moldura do retrato/ (o site do
