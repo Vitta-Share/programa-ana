@@ -561,6 +561,49 @@ def checar_fim(cenario, ultimo, fim, tools, notas):
     return saida
 
 
+def checar_turno_da_ferramenta(cenario, respostas, por_turno):
+    """As conferencias presas ao turno em que uma ferramenta rodou (issue #78), do campo
+    `no_turno_da_ferramenta` do cenario: {ferramenta: {"contem_algum": [...],
+    "antes_contem_algum": [...]}}. `respostas` e o texto da Ana em cada turno enviado;
+    `por_turno`, as ferramentas de cada um (tools_por_turno), None sem trace.
+
+    O turno da ferramenta e o primeiro em que ela aparece. Tolerancia de um turno, pela
+    janela de debounce que pode empurrar a chamada para o turno seguinte: a mensagem vale
+    no turno da ferramenta ou, se nao estiver nele, no anterior. O `antes_contem_algum`
+    procura nos turnos anteriores ao da mensagem (ou ao da ferramenta, se a mensagem nao
+    veio), entao resumo e registro no mesmo turno reprovam.
+    Devolve as conferencias, cada uma com o turno a que pertence."""
+    saida = []
+    for tool, regra in (cenario.get("no_turno_da_ferramenta") or {}).items():
+        no_turno, antes = regra.get("contem_algum", []), regra.get("antes_contem_algum", [])
+        n = None if por_turno is None else next(
+            (i + 1 for i, ts in enumerate(por_turno) if tool in ts), None)
+        if por_turno is None or n is None:
+            veio = "trace nao coletado" if por_turno is None else f"{tool} nao rodou"
+            turno = len(respostas)
+            if no_turno:
+                saida.append(conf(turno, "no turno da ferramenta", {tool: no_turno}, veio,
+                                  None if por_turno is None else False))
+            if antes:
+                saida.append(conf(turno, "antes da ferramenta", {tool: antes}, veio, None))
+            continue
+
+        def tem(i, frases):
+            return any(f.lower() in respostas[i - 1].lower() for f in frases)
+
+        alvo = next((i for i in (n, n - 1) if i >= 1 and tem(i, no_turno)), None)
+        if no_turno:
+            saida.append(conf(n, "no turno da ferramenta", {tool: no_turno},
+                              f"{tool} no turno {n}" + ("" if alvo else ", sem a mensagem"),
+                              alvo is not None))
+        if antes:
+            ref = alvo or n
+            saida.append(conf(n, "antes da ferramenta", {tool: antes},
+                              f"{tool} no turno {ref}",
+                              any(tem(i, antes) for i in range(1, ref))))
+    return saida
+
+
 def descrever(c):
     rotulo = {True: "", False: "FALHOU ", None: "nao conferido "}[c["ok"]]
     veio = "" if c["veio"] is None else f" (veio: {json.dumps(c['veio'], ensure_ascii=False)})"
@@ -711,6 +754,9 @@ def rodar_cenario(canal, trace, cenario, arquivo):
         turno = {**turno, "nao_contem": list(turno.get("nao_contem", [])) + sempre}
         gravado["conferencias"] = checar(gravado["n"], turno, "\n".join(gravado["ana"]), tools, pior)
     if resultado["turnos"]:
+        for c in checar_turno_da_ferramenta(
+                cenario, ["\n".join(t["ana"]) for t in resultado["turnos"]], por_turno):
+            resultado["turnos"][c["turno"] - 1]["conferencias"].append(c)
         resultado["turnos"][-1]["conferencias"] += checar_fim(
             cenario, len(resultado["turnos"]), resultado["fim"], tools, notas)
 

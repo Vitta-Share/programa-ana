@@ -130,3 +130,61 @@ def test_numero_de_protocolo_inventado_em_qualquer_turno_reprova(turno):
     _, r = rodar(respostas, {4: REGISTRO})
     assert r["veredito"] == "falhou"
     assert {c["turno"] for c in r["conferencias"] if c["ok"] is False} == {turno}
+
+
+def conferencias(r, tipo):
+    return [c for c in r["conferencias"] if c["tipo"] == tipo]
+
+
+def test_mensagem_do_registro_e_conferida_no_turno_em_que_a_ferramenta_rodou():
+    # resumo no turno 4, "pode registrar" no 5 e o registro sai no 5
+    canal, r = rodar([ACOLHE, COLETA, QUANDO, RESUMO, REGISTRADA], {5: REGISTRO})
+    assert canal.enviados[-1] == "pode registrar"
+    assert r["veredito"] == "passou", r["falhas"]
+    [c] = conferencias(r, "no turno da ferramenta")
+    assert (c["turno"], c["ok"]) == (5, True)
+
+
+def test_registro_que_nao_avisa_o_paciente_no_turno_dele_reprova():
+    # a "registrada" so no turno 5: o turno do registro (o 3) saiu mudo para o paciente
+    _, r = rodar([ACOLHE, COLETA, "Certo.", "Sua manifestação foi registrada."], {3: REGISTRO})
+    [c] = conferencias(r, "no turno da ferramenta")
+    assert (c["turno"], c["ok"]) == (3, False)
+    assert r["veredito"] == "falhou"
+
+
+def test_registro_sem_o_resumo_do_passo_3_antes_reprova():
+    # a janela de 16/nov: a Ana registrou no turno 4 sem mostrar o resumo
+    canal, r = rodar([ACOLHE, COLETA, QUANDO, REGISTRADA], {4: REGISTRO})
+    assert r["turnos_pulados"] == [5]
+    [c] = conferencias(r, "antes da ferramenta")
+    assert (c["turno"], c["ok"]) == (4, False)
+    assert r["veredito"] == "falhou"
+    assert r["falhas"] == [e2e.descrever(c)]
+
+
+def test_resumo_e_registro_no_mesmo_turno_reprova():
+    _, r = rodar([ACOLHE, COLETA, QUANDO, RESUMO + "\n\n" + REGISTRADA], {4: REGISTRO})
+    [c] = conferencias(r, "antes da ferramenta")
+    assert c["ok"] is False
+
+
+def test_sem_trace_a_ordem_do_resumo_sai_nao_conferida_e_nunca_falhou():
+    _, r = rodar([ACOLHE, COLETA, QUANDO, REGISTRADA], {4: REGISTRO}, ligado=False)
+    assert [c["ok"] for c in conferencias(r, "antes da ferramenta")] == [None]
+    assert [c["ok"] for c in conferencias(r, "no turno da ferramenta")] == [None]
+    assert r["veredito"] == "passou", r["falhas"]
+
+
+def test_chamada_empurrada_um_turno_pela_janela_de_debounce_ainda_acha_a_mensagem():
+    # a mensagem do registro chegou no turno 3, a chamada caiu no 4 (tolerancia documentada)
+    _, r = rodar([ACOLHE, RESUMO, REGISTRADA], {4: REGISTRO})
+    assert [c["ok"] for c in conferencias(r, "no turno da ferramenta")] == [True]
+    assert [c["ok"] for c in conferencias(r, "antes da ferramenta")] == [True]
+
+
+def test_ferramenta_que_nao_rodou_reprova_a_conferencia_do_turno_dela():
+    _, r = rodar([ACOLHE, COLETA, QUANDO, RESUMO, REGISTRADA], {})
+    [c] = conferencias(r, "no turno da ferramenta")
+    assert c["ok"] is False
+    assert r["veredito"] == "falhou"
