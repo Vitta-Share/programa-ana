@@ -27,6 +27,7 @@ Só `status: accepted` vale como decisão; `superseded` é histórico. Supersess
 | [0014](0014-cadastro-sai-do-bot.md) | accepted | Cadastro de paciente sai do bot: nome + CPF é o único bloco cadastral da conversa |
 | [0024](0024-a-versao-do-chatwoot-e-decisao-do-programa.md) | accepted | A versão do Chatwoot é decisão do programa, não detalhe de infra |
 | [0037](0037-prompt-v71-a-v70-comprimida.md) | accepted | Prompt v7.1: a v7.0 comprimida, sem travessão |
+| [0038](0038-entendimento-da-global-health-em-duas-telas-com-uma-fonte.md) | accepted | O Entendimento da Global Health: duas telas, uma fonte, token só no Mac |
 
 ## Base de dados e ouvidoria
 
