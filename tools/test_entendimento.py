@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -160,3 +161,41 @@ def test_gerador_aceita_o_vocabulario_da_api_sem_segredo(tmp_path):
     proc, arquivo = gerar(tmp_path, mapa)
     assert proc.returncode == 0, proc.stderr
     assert "token inválido" in arquivo.read_text(encoding="utf-8")
+
+
+PAGINA = RAIZ / "entendimento"
+ARQUIVOS_DA_PAGINA = sorted(p for p in PAGINA.rglob("*") if p.suffix in (".html", ".css", ".js", ".json"))
+CHAMADA_DE_REDE = re.compile(r"\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\bimport\s*\(|"
+                             r"https?://|//[a-z0-9-]+\.[a-z]{2,}/|<link[^>]+rel=[\"']?(?:preconnect|prefetch|dns-prefetch)",
+                             re.I)
+
+
+def test_pagina_tem_noindex():
+    html = (PAGINA / "index.html").read_text(encoding="utf-8")
+    assert re.search(r"<meta\s+name=\"robots\"\s+content=\"noindex,\s*nofollow\">", html)
+
+
+def test_pagina_nao_faz_chamada_de_rede():
+    assert (PAGINA / "index.html") in ARQUIVOS_DA_PAGINA
+    for arq in ARQUIVOS_DA_PAGINA:
+        if arq.suffix == ".json":
+            continue
+        texto = arq.read_text(encoding="utf-8")
+        assert not CHAMADA_DE_REDE.search(texto), f"{arq.relative_to(RAIZ)}: {CHAMADA_DE_REDE.search(texto).group(0)}"
+    html = (PAGINA / "index.html").read_text(encoding="utf-8")
+    for src in re.findall(r"(?:src|href)=\"([^\"]+)\"", html):
+        assert (PAGINA / src).is_file(), f"recurso fora da pasta da página: {src}"
+
+
+def test_pagina_sem_travessao():
+    for arq in ARQUIVOS_DA_PAGINA:
+        texto = arq.read_text(encoding="utf-8")
+        assert "—" not in texto and "–" not in texto, arq.relative_to(RAIZ)
+
+
+def test_dados_gravados_passam_pela_trava(tmp_path):
+    """O JSON que vai junto com a página saiu do gerador e continua limpo."""
+    doc = json.loads((PAGINA / "dados" / "entendimento.json").read_text(encoding="utf-8"))
+    assert [c["id"] for c in doc["cadeias"]] == ["A", "B", "C", "D", "E", "F"]
+    js = (PAGINA / "dados" / "entendimento.js").read_text(encoding="utf-8")
+    assert json.loads(js.removeprefix("window.ENTENDIMENTO = ").rstrip().rstrip(";")) == doc
