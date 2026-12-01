@@ -4,11 +4,13 @@
 Uso:
   python3 entendimento/gerar.py                       # roda o `mapa` do mapa-gh.py e grava
   python3 entendimento/gerar.py --entrada mapa.json   # lê uma saída do `mapa` já gravada
+  python3 entendimento/gerar.py --prompt prompt.json  # lê uma saída do `prompt` já gravada (issue #96)
   python3 entendimento/gerar.py --dry-run             # monta e confere, sem gravar
 
 Grava entendimento/dados/entendimento.json e o mesmo conteúdo em entendimento.js
 (window.ENTENDIMENTO), que a página carrega por <script>, sem chamada de rede.
-Só leitura: o `mapa` lê o catálogo, o Historico e os cards; nenhuma chamada à Global Health.
+Só leitura: o `mapa` lê o catálogo, o Historico e os cards, e o `prompt` lê ana/prompt/;
+nenhuma chamada à Global Health.
 """
 import argparse
 import json
@@ -84,16 +86,26 @@ def varrer(doc):
     return achados
 
 
-def ler_mapa(entrada):
+def ler_uso(uso, entrada):
+    """A saída de um uso do mapa-gh.py (`mapa` ou `prompt`): de um arquivo já gravado ou rodando o uso."""
     if entrada:
         return json.loads(Path(entrada).read_text(encoding="utf-8"))
-    proc = subprocess.run([sys.executable, str(MAPA_GH), "mapa"], capture_output=True, text=True, timeout=120)
+    proc = subprocess.run([sys.executable, str(MAPA_GH), uso], capture_output=True, text=True, timeout=120)
     if proc.returncode != 0:
-        raise RuntimeError("o mapa do mapa-gh.py falhou: " + (proc.stdout + proc.stderr).strip()[:400])
+        raise RuntimeError("o %s do mapa-gh.py falhou: %s" % (uso, (proc.stdout + proc.stderr).strip()[:400]))
     return json.loads(proc.stdout)
 
 
-def montar(mapa):
+def montar_prompt(prompt):
+    """A aba Prompt: a versão carimbada e cada seção na ordem do compilado."""
+    return {
+        "versao": prompt.get("versao"),
+        "data": prompt.get("data"),
+        "secoes": [{k: s[k] for k in ("nivel", "titulo", "ancora", "desligada")} for s in prompt["secoes"]],
+    }
+
+
+def montar(mapa, prompt):
     caminhos = {c["id"]: c["nome"] for c in mapa["caminhos"]}
     capacidades = {}
     for caminho in mapa["caminhos"]:
@@ -115,6 +127,7 @@ def montar(mapa):
         "estudos": [{k: e[k] for k in ("fonte", "titulo", "texto")} for e in mapa.get("estudos", [])],
         "falta_cadastrar": [{k: f.get(k) for k in ("capacidade", "o_que", "onde")}
                             for f in mapa.get("falta_cadastrar", [])],
+        "prompt": montar_prompt(prompt),
     }
 
 
@@ -128,11 +141,12 @@ def gravar(doc, saida):
 def main():
     ap = argparse.ArgumentParser(description="Gera o JSON da página do Entendimento da Global Health.")
     ap.add_argument("--entrada", help="saída do `mapa` já gravada (sem ela, roda o mapa-gh.py mapa)")
+    ap.add_argument("--prompt", help="saída do `prompt` já gravada (sem ela, roda o mapa-gh.py prompt)")
     ap.add_argument("--saida", default=str(SAIDA), help="pasta dos dados (padrão: entendimento/dados)")
     ap.add_argument("--dry-run", action="store_true", help="monta e confere, sem gravar")
     args = ap.parse_args()
     try:
-        doc = montar(ler_mapa(args.entrada))
+        doc = montar(ler_uso("mapa", args.entrada), ler_uso("prompt", args.prompt))
     except (RuntimeError, KeyError, ValueError) as e:
         print("ERRO: %s. Nada foi gravado." % e, file=sys.stderr)
         return 2
