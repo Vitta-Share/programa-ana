@@ -12,6 +12,8 @@ O que a skill `/testes` lê antes de montar ou revisar um cenário. Edite quando
 
 4. **Ferramenta esperada e ferramenta proibida.** Declare `tools` que precisam aparecer no trace. Para regra do tipo "não chama ferramenta sem pedido explícito" (nó E9), o cenário espera `tools: []` no turno.
 
+4b. **Mensagem presa ao turno da ferramenta, não ao turno do roteiro.** Quando a Ana pode adiantar um passo (registrar a ouvidoria antes do "pode registrar"), confira a mensagem com `no_turno_da_ferramenta` e a frase proibida com `nao_contem_sempre`, e ponha `so_se` no turno que deixa de fazer sentido. Prender ao último turno reprova a forma (o turno sem resposta depois do handoff) e esconde o desvio real (issue #78).
+
 5. **Estado final conferido.** Etiqueta, raia, handoff e, no encerramento, `resolvida: true` no `confere`. A raia vem do card da conversa no kanban; o trace só entra quando a conversa vem sem card, com aviso no log (armadilha 6 do README). No fim de cada cenário o runner resolve a conversa que ficou aberta, depois de conferir.
 
 6. **Dados de teste, nunca de paciente.** CPF e nome de teste, contato `TESTE BANCADA ANA <id>`. A conversa gravada vai para o git.

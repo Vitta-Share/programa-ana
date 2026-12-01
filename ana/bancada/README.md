@@ -46,6 +46,23 @@ para o último turno enviado. É assim que o C13-1, o C14-1 e o C16-1 cobrem os 
 agenda (issue #19): a Global Health sem resposta (escalada no turno 3) e com horário (a lista
 no turno 3, o paciente escolhe o número no turno 4 e a escalada vem nele).
 
+Dois campos do cenário conferem fora do turno fixo (issue #78, o D4):
+
+- `nao_contem_sempre`: frases proibidas em todo turno enviado (o número de protocolo
+  inventado não pode sair em turno nenhum).
+- `no_turno_da_ferramenta`: `{"<ferramenta>": {"contem_algum": [...], "antes_contem_algum":
+  [...]}}`. O turno da ferramenta é o primeiro em que o trace a mostra (`ferramentas` do
+  turno). `contem_algum` confere a mensagem desse turno; `antes_contem_algum`, que a frase
+  saiu num turno anterior ao da mensagem (resumo e registro no mesmo turno reprovam).
+  Tolerância de um turno: a janela de debounce pode empurrar a chamada para o turno
+  seguinte, então a mensagem vale também no turno anterior ao da ferramenta. Ferramenta
+  que não rodou reprova o `contem_algum` e deixa o `antes_contem_algum` "nao conferido";
+  sem trace, os dois saem "nao conferido", nunca FALHOU.
+
+No D4 o "pode registrar" tem `so_se` com regex negativa: só vai se a Ana ainda não disse
+"registrad". A conferência `antes da ferramenta` que falha conta a vez em que ela registrou
+sem mostrar o resumo do PASSO 3 da Seção 7.2.
+
 Cenário `manual` não roda (mostra só os passos). Cenário com `grava_producao` (o `C22-1`
 registra ouvidoria de verdade) só roda com `--com-escrita`.
 
