@@ -79,3 +79,40 @@ def test_ancoras_sao_estaveis_e_seguem_a_regra_do_titulo():
     assert por_titulo["2.5 Finalização do Agendamento (agenda online)"] == "2-5-finalizacao-do-agendamento-agenda-online"
     assert [s["ancora"] for s in uma["secoes"]] == [s["ancora"] for s in outra["secoes"]]
     assert all(re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", s["ancora"]) for s in uma["secoes"])
+
+
+# Cada ferramenta da Global Health que o prompt cita e a capacidade do contrato que ela usa,
+# lidas à mão do prompt e do catálogo (as da P6 ainda não existem na plataforma).
+FERRAMENTAS_DA_GLOBAL_HEALTH = {
+    "buscar_paciente_por_cpf": "pessoa_por_cpf",
+    "buscar_paciente_por_telefone": "pessoa_por_telefone",
+    "consultar_especialidades_agenda": "especialidades",
+    "consultar_prestadores_agenda": "prestadores",
+    "consultar_convenios_agenda": "convenios",
+    "consultar_planos_convenio": "planos",
+    "consultar_horarios_livres": "horarios",
+    "cadastrar_paciente": "cadastrar_paciente",
+    "listar_agendamentos": "listar_agendamentos",
+    "agendar_horario": "agendar",
+    "reagendar_horario": "reagendar",
+    "cancelar_agendamento": "cancelar",
+}
+
+
+def test_cada_ferramenta_da_global_health_citada_aponta_para_a_capacidade_certa():
+    _, saida = rodar_prompt()
+    ancoras = [s["ancora"] for s in saida["secoes"]]
+    ferramentas = saida["ferramentas"]
+    assert {nome: f["capacidade"] for nome, f in ferramentas.items()} == FERRAMENTAS_DA_GLOBAL_HEALTH
+    assert ferramentas["agendar_horario"]["secoes"] == ["2-5-finalizacao-do-agendamento-agenda-online"]
+    assert ferramentas["reagendar_horario"]["secoes"] == ["2-6-gestao-de-agendamentos-existentes-agenda-online"]
+    assert "fontes-oficiais" in ferramentas["buscar_paciente_por_cpf"]["secoes"]
+    assert "2-3-1-cadeia-da-agenda-online-usada-pela-secao-2-4a" in ferramentas["consultar_horarios_livres"]["secoes"]
+    for f in ferramentas.values():
+        assert f["secoes"] and set(f["secoes"]) <= set(ancoras)
+    # o caminho de volta: cada capacidade do catálogo diz as seções que a chamam
+    catalogo = json.loads((RAIZ / "ana" / "api-mv" / "mapa-gh.json").read_text(encoding="utf-8"))
+    assert set(saida["capacidades"]) == {c["id"] for c in catalogo["capacidades"]}
+    assert saida["capacidades"]["agendar"] == ["2-5-finalizacao-do-agendamento-agenda-online"]
+    assert saida["capacidades"]["horarios"] == ferramentas["consultar_horarios_livres"]["secoes"]
+    assert saida["capacidades"]["subplanos"] == []

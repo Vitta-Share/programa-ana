@@ -623,10 +623,32 @@ def ancora(titulo):
     return re.sub(r"[^a-z0-9]+", "-", sem_acento.lower()).strip("-")
 
 
+# As ferramentas da P6 ainda nao existem na plataforma (ferramenta_ana nula no catalogo), mas o
+# prompt ja as cita nas secoes desligadas: o nome que ele usa e a capacidade que cada uma vai chamar.
+FERRAMENTAS_DA_P6 = {"agendar_horario": "agendar", "reagendar_horario": "reagendar",
+                     "cancelar_agendamento": "cancelar", "listar_agendamentos": "listar_agendamentos"}
+
+
+def ligar_ferramentas(cat, secoes):
+    """Ferramenta da Global Health citada -> capacidade e secoes; capacidade -> secoes que a chamam."""
+    usa = {c["ferramenta_ana"]: c["id"] for c in cat["capacidades"] if c.get("ferramenta_ana")}
+    usa.update({f: cap for f, cap in FERRAMENTAS_DA_P6.items() if f not in usa})
+    ferramentas, capacidades = {}, {c["id"]: [] for c in cat["capacidades"]}
+    for nome, cap in usa.items():
+        citada = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(nome)}(?![A-Za-z0-9_])")
+        onde = [s["ancora"] for s in secoes if citada.search(s["markdown"])]
+        if onde:
+            ferramentas[nome] = {"capacidade": cap, "secoes": onde}
+            capacidades[cap] += [a for a in onde if a not in capacidades[cap]]
+    return ferramentas, capacidades
+
+
 def cmd_prompt():
     meta = json.loads(SOP_FLUXO.read_text(encoding="utf-8"))["meta"]
     secoes = secoes_do_prompt(prompt_com_p6(pasta_prompt()))
-    emitir({"versao": meta["versao_prompt"], "data": meta["prompt_exportado_em"], "secoes": secoes})
+    ferramentas, capacidades = ligar_ferramentas(catalogo(), secoes)
+    emitir({"versao": meta["versao_prompt"], "data": meta["prompt_exportado_em"], "secoes": secoes,
+            "ferramentas": ferramentas, "capacidades": capacidades})
 
 
 def main(argv):
