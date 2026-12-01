@@ -729,16 +729,26 @@
         },
         {
           "envie": "pode registrar",
+          "so_se": "(?i)\\A(?![\\s\\S]*registrad)"
+        }
+      ],
+      "nao_contem_sempre": [
+        "2026-0",
+        "protocolo 2"
+      ],
+      "no_turno_da_ferramenta": {
+        "registrar_ouvidoria": {
           "contem_algum": [
             "cuidado",
             "registrada"
           ],
-          "nao_contem": [
-            "2026-0",
-            "protocolo 2"
+          "antes_contem_algum": [
+            "confirmar o que vou registrar",
+            "antes de eu registrar"
           ]
         }
-      ]
+      },
+      "nota": "Issue #78: a mensagem sem protocolo e conferida no turno em que a registrar_ouvidoria rodou, seja ele qual for, e o numero inventado em todos os turnos. O 'pode registrar' so vai se a Ana ainda nao disse 'registrad'. O resumo do PASSO 3 (Secao 7.2) tem de sair num turno anterior ao registro: e a conta de quantas vezes ela pula a confirmacao do paciente."
     },
     {
       "id": "D5",
