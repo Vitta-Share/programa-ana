@@ -224,6 +224,96 @@ def test_historico_nasce_com_as_tres_execucoes_de_semente_marcadas_como_registro
     assert agendar["ultimo_estado"]["data"].startswith("2026-11-16")
 
 
+# O Entendimento: cada capacidade explicada e as Cadeias A a F (issue #90, ADR-0038)
+
+ESTADOS_DE_FALHA = {"vazio", "erro", "fora_do_ar", "bloqueado"}
+CATALOGO = RAIZ / "ana" / "api-mv" / "mapa-gh.json"
+
+
+def test_mapa_explica_por_que_cada_capacidade_e_essencial_de_onde_vem_e_por_que_falha(historico):
+    caps = capacidades(saida(rodar("mapa", historico=historico)))
+    assert len(caps) == 24
+
+    for c in caps:
+        assert isinstance(c.get("essencial"), str) and c["essencial"].strip(), c["id"]
+        assert isinstance(c.get("depende_de"), list), c["id"]
+        origem = c.get("origem_soul") or {}
+        assert origem.get("tabela", "").strip() and origem.get("tela", "").strip(), c["id"]
+        falha = c.get("falha") or {}
+        assert set(falha) == ESTADOS_DE_FALHA, (c["id"], set(falha))
+        assert all(isinstance(t, str) and t.strip() for t in falha.values()), c["id"]
+
+
+def test_origem_no_soul_tem_selo_provado_ou_hipotese_e_todo_provado_cita_a_fonte(historico):
+    caps = {c["id"]: c for c in capacidades(saida(rodar("mapa", historico=historico)))}
+
+    for c in caps.values():
+        origem = c["origem_soul"]
+        assert origem["selo"] in ("provado", "hipotese"), c["id"]
+        if origem["selo"] == "provado":
+            assert isinstance(origem.get("fonte"), str) and origem["fonte"].strip(), c["id"]
+
+    # o botão do médico na tela do Painel publica o médico: medido em 26/08/2026 (cadeias-gh.md)
+    assert caps["prestadores"]["origem_soul"]["selo"] == "provado"
+    assert "cadeias-gh.md" in caps["prestadores"]["origem_soul"]["fonte"]
+    # de onde o /agendas/v2 tira o horário livre ainda é pergunta ao TI
+    assert caps["horarios"]["origem_soul"]["selo"] == "hipotese"
+
+
+def test_toda_dependencia_aponta_para_uma_capacidade_que_existe_e_diz_o_dado_que_passa(historico):
+    caps = {c["id"]: c for c in capacidades(saida(rodar("mapa", historico=historico)))}
+
+    for c in caps.values():
+        for dep in c["depende_de"]:
+            assert set(dep) == {"capacidade", "dado"}, (c["id"], dep)
+            assert dep["capacidade"] in caps and dep["capacidade"] != c["id"], (c["id"], dep)
+            assert dep["dado"].strip(), (c["id"], dep)
+
+    # só as portas de entrada não dependem de ninguém: o resto recebe um dado de outra capacidade
+    assert {i for i, c in caps.items() if not c["depende_de"]} == {
+        "pessoa_por_cpf", "pessoa_por_telefone", "especialidades", "exames"}
+    # o /agendas/v2 exige os três ids (cadeias-gh.md, 26/08/2026)
+    horarios = {d["capacidade"]: d["dado"] for d in caps["horarios"]["depende_de"]}
+    assert set(horarios) == {"especialidades", "convenios", "planos"}
+    assert "idItemAgendamento" in horarios["especialidades"]
+    assert "idConvenio" in horarios["convenios"] and "idPlano" in horarios["planos"]
+
+
+def test_mapa_devolve_as_cadeias_a_a_f_que_cobrem_todas_as_capacidades(historico):
+    mapa = saida(rodar("mapa", historico=historico))
+    ids = {c["id"] for c in capacidades(mapa)}
+
+    cadeias = mapa["cadeias"]
+    assert [c["id"] for c in cadeias] == ["A", "B", "C", "D", "E", "F"]
+    for cadeia in cadeias:
+        assert cadeia["nome"].strip() and cadeia["historia"].strip(), cadeia["id"]
+        assert cadeia["capacidades"] and set(cadeia["capacidades"]) <= ids, cadeia["id"]
+    assert set().union(*(c["capacidades"] for c in cadeias)) == ids
+    por_id = {c["id"]: c["capacidades"] for c in cadeias}
+    assert por_id["B"] == ["pessoa_por_cpf", "carteiras", "listar_agendamentos"]
+    assert por_id["D"][0] == "especialidades" and por_id["D"][-1] == "agendar"
+    assert por_id["F"] == ["listar_agendamentos", "detalhe_agendamento", "reagendar", "cancelar"]
+
+
+def textos(valor):
+    if isinstance(valor, dict):
+        return [t for v in valor.values() for t in textos(v)]
+    if isinstance(valor, list):
+        return [t for v in valor for t in textos(v)]
+    return [valor] if isinstance(valor, str) else []
+
+
+def test_textos_do_entendimento_nao_tem_dado_de_paciente_nem_travessao():
+    cat = json.loads(CATALOGO.read_text(encoding="utf-8"))
+    novos = textos(cat["cadeias"]) + [t for c in cat["capacidades"] for campo in (
+        "essencial", "depende_de", "origem_soul", "falha") for t in textos(c[campo])]
+
+    assert len(novos) > 24 * 7
+    for texto in novos:
+        assert not varrer(texto), (texto, varrer(texto))
+        assert "\u2014" not in texto and "\u2013" not in texto, texto
+
+
 @pytest.fixture
 def gh():
     falsa = GHFalsa(rotas_cheias())
