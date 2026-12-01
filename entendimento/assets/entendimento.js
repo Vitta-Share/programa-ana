@@ -1,5 +1,6 @@
-/* Aba Mapa do Entendimento da Global Health. Lê window.ENTENDIMENTO (gravado pelo
-   entendimento/gerar.py) e desenha tudo no navegador, sem chamada de rede. */
+/* Abas Mapa e Prompt do Entendimento da Global Health. Lê window.ENTENDIMENTO (gravado pelo
+   entendimento/gerar.py) e desenha tudo no navegador, sem chamada de rede. O endereço guarda a
+   aba e o alvo: #mapa/<capacidade> e #prompt/<âncora da seção>. */
 (function () {
   "use strict";
   var D = window.ENTENDIMENTO;
@@ -93,11 +94,21 @@
         esc(o.fonte) + "</dd>" +
       "<dt>Quando falha</dt><dd>" + falha + "</dd>" +
       "<dt>Pedido e cobrança</dt><dd>" + pedido(c.pedido) + "</dd>" +
+      "<dt>No prompt</dt><dd>" + noPrompt(c.secoes_prompt) + "</dd>" +
       "</dl>";
   }
 
+  function noPrompt(secoes) {
+    if (!secoes || !secoes.length) return '<span class="vazio">Nenhuma seção do prompt cita a ferramenta.</span>';
+    return "<ul>" + secoes.map(function (s) {
+      return '<li><a href="#prompt/' + esc(s.ancora) + '">' + esc(s.titulo) + "</a></li>";
+    }).join("") + "</ul>";
+  }
+
   var caixa = document.getElementById("ficha");
+  var saindo = null;
   function mostrar(botao) {
+    clearTimeout(saindo);
     caixa.innerHTML = ficha(botao.getAttribute("data-cap"));
     caixa.hidden = false;
     var r = botao.getBoundingClientRect();
@@ -108,12 +119,21 @@
     caixa.style.left = x + "px";
     caixa.style.top = y + "px";
   }
-  function esconder() { caixa.hidden = true; }
+  function esconder() { clearTimeout(saindo); caixa.hidden = true; }
+  /* A ficha some com um respiro, para o mouse chegar nela e clicar na seção do prompt. */
+  function esconderDepois() { clearTimeout(saindo); saindo = setTimeout(esconder, 250); }
+  caixa.addEventListener("mouseenter", function () { clearTimeout(saindo); });
+  caixa.addEventListener("mouseleave", esconderDepois);
   document.querySelectorAll(".no[data-cap]").forEach(function (b) {
     b.addEventListener("mouseenter", function () { mostrar(b); });
     b.addEventListener("focus", function () { mostrar(b); });
-    b.addEventListener("mouseleave", esconder);
-    b.addEventListener("blur", esconder);
+    b.addEventListener("mouseleave", esconderDepois);
+    b.addEventListener("blur", esconderDepois);
+    /* O clique no nó leva à primeira seção do prompt que chama a ferramenta dele. */
+    b.addEventListener("click", function () {
+      var secoes = D.capacidades[b.getAttribute("data-cap")].secoes_prompt || [];
+      if (secoes.length) navegar("#prompt/" + secoes[0].ancora);
+    });
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") esconder(); });
 
@@ -160,4 +180,103 @@
           "</span>: " + esc(f.o_que) + "</li>";
       }).join("")
     : '<li class="vazio">Nada a cadastrar na última Execução.</li>';
+
+  /* Aba Prompt: o compilado em seções, com sumário lateral */
+  var P = D.prompt || { secoes: [] };
+  document.getElementById("prompt-versao").textContent =
+    "Versão " + (P.versao || "?") + (P.data ? ", exportada em " + dataBr(P.data) : "");
+  document.getElementById("sumario").innerHTML = P.secoes.map(function (s) {
+    return '<li class="nivel-' + esc(s.nivel) + (s.desligada ? " desligada" : "") + '">' +
+      '<a href="#prompt/' + esc(s.ancora) + '" data-ancora="' + esc(s.ancora) + '">' + esc(s.titulo) + "</a></li>";
+  }).join("");
+  document.getElementById("secoes").innerHTML = P.secoes.map(function (s) {
+    var n = Math.min(Math.max(s.nivel, 2), 4);
+    return '<section class="secao nivel-' + n + (s.desligada ? " desligada" : "") + '" id="prompt-' + esc(s.ancora) +
+      '" data-ancora="' + esc(s.ancora) + '">' +
+      "<h" + n + ">" + esc(s.titulo) +
+      (s.desligada ? ' <span class="selo-p6">desligada até a P6</span>' : "") + "</h" + n + ">" +
+      '<div class="corpo">' + s.html + "</div></section>";
+  }).join("");
+
+  /* A seção lida fica marcada no sumário: a última cujo topo já passou da faixa de leitura. */
+  var secoesEl = Array.prototype.slice.call(document.querySelectorAll(".secao"));
+  var linksSumario = {};
+  document.querySelectorAll("#sumario a").forEach(function (a) { linksSumario[a.getAttribute("data-ancora")] = a; });
+  var atual = null;
+  function marcarLida() {
+    if (painelPrompt.hidden || !secoesEl.length) return;
+    var lida = secoesEl[0];
+    for (var i = 0; i < secoesEl.length; i++) {
+      if (secoesEl[i].getBoundingClientRect().top <= 140) lida = secoesEl[i]; else break;
+    }
+    var ancora = lida.getAttribute("data-ancora");
+    if (ancora === atual) return;
+    if (atual && linksSumario[atual]) {
+      linksSumario[atual].classList.remove("atual");
+      linksSumario[atual].removeAttribute("aria-current");
+    }
+    atual = ancora;
+    var link = linksSumario[ancora];
+    link.classList.add("atual");
+    link.setAttribute("aria-current", "location");
+    link.scrollIntoView({ block: "nearest" });
+  }
+  var agendado = false;
+  window.addEventListener("scroll", function () {
+    if (agendado) return;
+    agendado = true;
+    requestAnimationFrame(function () { agendado = false; marcarLida(); });
+  }, { passive: true });
+
+  /* Abas e navegação pelo endereço */
+  var painelMapa = document.getElementById("aba-mapa");
+  var painelPrompt = document.getElementById("aba-prompt");
+  function abrirAba(qual) {
+    painelMapa.hidden = qual !== "mapa";
+    painelPrompt.hidden = qual !== "prompt";
+    document.querySelectorAll(".aba[data-aba]").forEach(function (b) {
+      var ativa = b.getAttribute("data-aba") === qual;
+      b.classList.toggle("ativa", ativa);
+      b.setAttribute("aria-selected", ativa ? "true" : "false");
+    });
+    esconder();
+  }
+  function ir(hash, suave) {
+    var m = /^#(mapa|prompt)(?:\/(.+))?$/.exec(hash || "");
+    var qual = m ? m[1] : "mapa", alvo = m && m[2] ? decodeURIComponent(m[2]) : null;
+    var estava = painelPrompt.hidden ? "mapa" : "prompt";
+    abrirAba(qual);
+    var jeito = suave && estava === qual ? "smooth" : "auto";
+    if (qual === "prompt") {
+      var secao = alvo && document.getElementById("prompt-" + alvo);
+      if (secao) secao.scrollIntoView({ behavior: jeito, block: "start" });
+      else if (estava !== qual) window.scrollTo(0, 0);
+      marcarLida();
+    } else if (alvo) {
+      var no = document.querySelector('.no[data-cap="' + alvo.replace(/[^\w-]/g, "") + '"]');
+      if (no) {
+        no.scrollIntoView({ behavior: jeito, block: "center" });
+        no.classList.remove("alvo");
+        void no.offsetWidth;
+        no.classList.add("alvo");
+      }
+    } else if (estava !== qual) {
+      window.scrollTo(0, 0);
+    }
+  }
+  function navegar(hash) {
+    if (location.hash !== hash) history.pushState(null, "", hash);
+    ir(hash, true);
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#mapa"], a[href^="#prompt"]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    navegar(a.getAttribute("href"));
+  });
+  document.querySelectorAll(".aba[data-aba]").forEach(function (b) {
+    b.addEventListener("click", function () { navegar("#" + b.getAttribute("data-aba")); });
+  });
+  window.addEventListener("popstate", function () { ir(location.hash, true); });
+  ir(location.hash, false);
 })();

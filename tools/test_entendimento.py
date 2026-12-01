@@ -307,3 +307,43 @@ def test_dados_gravados_passam_pela_trava(tmp_path):
     js = (PAGINA / "dados" / "entendimento.js").read_text(encoding="utf-8")
     assert json.loads(js.removeprefix("window.ENTENDIMENTO = ").rstrip().rstrip(";")) == doc
     assert trava.varrer(doc) == []
+
+
+def titulos_do_compilado():
+    """Os títulos de nível 2 a 4 do ana/prompt/prompt-compilado.md, fora de bloco de código."""
+    achados, cerca = [], False
+    for linha in (RAIZ / "ana" / "prompt" / "prompt-compilado.md").read_text(encoding="utf-8").splitlines():
+        if linha.startswith("```"):
+            cerca = not cerca
+        m = re.match(r"(#{2,4}) (.+)", linha)
+        if m and not cerca:
+            achados.append(m.group(2).strip())
+    return achados
+
+
+def test_dados_gravados_tem_todos_os_titulos_do_compilado_e_os_links_fecham():
+    """Vermelho aqui depois de mudar o prompt: rode python3 entendimento/gerar.py e comite os dados."""
+    doc = json.loads((PAGINA / "dados" / "entendimento.json").read_text(encoding="utf-8"))
+    secoes = doc["prompt"]["secoes"]
+    titulos = iter(s["titulo"] for s in secoes)
+    faltam = [t for t in titulos_do_compilado() if t not in titulos]
+    assert faltam == [], "títulos do compilado fora do sumário, ou fora de ordem"
+    assert any(s["desligada"] for s in secoes), "as seções da P6 sumiram da aba Prompt"
+
+    ancoras = {s["ancora"] for s in secoes}
+    for s in secoes:
+        for cap in re.findall(r'href="#mapa/([^"]+)"', s["html"]):
+            assert cap in doc["capacidades"], (s["ancora"], cap)
+    ligadas = 0
+    for cap, c in doc["capacidades"].items():
+        for alvo in c["secoes_prompt"]:
+            assert alvo["ancora"] in ancoras, (cap, alvo)
+            ligadas += 1
+    assert ligadas >= 10
+
+
+def test_pagina_tem_as_abas_mapa_e_prompt():
+    html = (PAGINA / "index.html").read_text(encoding="utf-8")
+    assert re.findall(r'data-aba="(\w+)"', html) == ["mapa", "prompt"]
+    for id_ in ("aba-prompt", "sumario", "secoes", "prompt-versao"):
+        assert f'id="{id_}"' in html, id_
