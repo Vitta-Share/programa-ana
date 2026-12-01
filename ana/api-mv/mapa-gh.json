@@ -1100,6 +1100,15 @@
       "nota": null
     }
   ],
+  "cadastro": {
+    "especialidades": {"o_que": "A especialidade publicada como item de agendamento (Agenda > Itens Agendamento).", "onde": "Painel GH"},
+    "prestadores": {"o_que": "O botão do médico ligado no item de agendamento (Agenda > Itens Agendamento).", "onde": "Painel GH"},
+    "convenios": {"o_que": "O convênio na aba Convênio do Cadastro de Agendas.", "onde": "SoulMV"},
+    "planos": {"o_que": "O plano do convênio com atendimento Ambulatorial e a empresa do hospital no plano.", "onde": "SoulMV"},
+    "horarios": {"o_que": "A escala do médico com horário livre nos próximos 14 dias.", "onde": "SoulMV"},
+    "agendar": {"o_que": "PARTICULAR e UNIMED DO BRASIL na aba Convênio das agendas (a marcação dá 417 sem eles).", "onde": "SoulMV"},
+    "exames": {"o_que": "A agenda de exame cadastrada no Soul TST e ligada em Agenda > Itens Agendamento.", "onde": "SoulMV e Painel GH"}
+  },
   "semente": [
     {
       "id": "2026-09-08-sessao",

@@ -11,17 +11,20 @@ O catalogo curado mora em ana/api-mv/mapa-gh.json. O Historico mora no estado lo
 PedroOS (${PEDROOS_GLOBAL_HEALTH:-~/.pedroos/global-health/ana.jsonl}), uma Execucao por linha.
 Le GH_TOKEN_HOMOLOG do .env da raiz do repo, como o smoke-gh.py. Escrita (agendar, reagendar,
 cancelar, cadastrar, carteiras) nunca roda daqui. Producao e recusada.
+O `mapa` le o card de cada capacidade no GitHub pelo gh (prazo em MAPA_GITHUB_PRAZO, padrao 8 s).
 """
 import json
 import os
 import re
 import ssl
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -499,6 +502,126 @@ def rodar_leituras(gh, caps):
     return ctx, resultados
 
 
+# Pedido e cobranca (issue #93): o card de cada capacidade, lido no GitHub pelo gh
+
+
+RAIZ = Path(__file__).resolve().parents[3]
+TRAVESSAO = re.compile(r"\s*[\u2013\u2014]\s*")
+
+
+def ler_card(card, prazo):
+    """Titulo, estado e corpo da issue do card; None quando o GitHub nao responde no prazo."""
+    achado = re.fullmatch(r"(?:([\w.-]+/[\w.-]+))?#(\d+)", (card or "").strip())
+    if not achado:
+        return None
+    comando = ["gh", "issue", "view", achado.group(2), "--json", "number,title,state,body"]
+    if achado.group(1):
+        comando += ["--repo", achado.group(1)]
+    try:
+        r = subprocess.run(comando, capture_output=True, text=True, timeout=prazo, cwd=RAIZ)
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+def ler_cards(cards):
+    prazo = float(os.environ.get("MAPA_GITHUB_PRAZO") or 8)
+    cards = list(dict.fromkeys(cards))
+    if not cards:
+        return {}
+    with ThreadPoolExecutor(max_workers=8) as grupo:
+        return dict(zip(cards, grupo.map(lambda c: ler_card(c, prazo), cards)))
+
+
+def data_do_envio(corpo):
+    """A data da linha 'Pedido enviado:' da secao Comunicacao da issue."""
+    secao = re.search(r"^## Comunica\w*[^\n]*\n(.*?)(?=^## |\Z)", corpo or "", re.M | re.S)
+    if not secao:
+        return None
+    achado = re.search(r"Pedido enviado:\s*(\d{1,2})/([A-Za-z]{3}|\d{1,2})[a-z]*/(\d{4})", secao.group(1))
+    if not achado:
+        return None
+    dia, mes, ano = achado.groups()
+    mes = int(mes) if mes.isdigit() else MESES.get(mes.lower())
+    try:
+        return date(int(ano), mes, int(dia))
+    except (TypeError, ValueError):
+        return None
+
+
+def assunto(titulo):
+    """O titulo do card como assunto da cobranca: sem o 'Perguntar ao TI:' e sem travessao."""
+    texto = TRAVESSAO.sub(", ", titulo or "").strip()
+    pergunta = re.match(r"(?:Perguntar|Pedir|Cobrar)\b[^:]*:\s*(.+)", texto)
+    texto = pergunta.group(1) if pergunta else texto
+    return texto[:1].lower() + texto[1:] if texto[1:2].islower() else texto
+
+
+def cobranca(titulo, enviado, dias):
+    """Molde no tom do Pedro: abre com Fala, linhas curtas, fecha com Qualquer coisa me chama."""
+    quanto = "1 dia" if dias == 1 else f"{dias} dias"
+    return "\n".join(["Fala, tudo certo?",
+                      f"Passando pra lembrar do pedido que mandei em {enviado:%d/%m}:",
+                      f"{assunto(titulo).rstrip('.')}.",
+                      f"Já faz {quanto}. Conseguiu olhar?",
+                      "Qualquer coisa me chama."])
+
+
+def pedido(cap, ultimo, cards, hoje):
+    """O pedido que resolve a capacidade: o card aberto, falta abrir, ou sem dado."""
+    if cap.get("card"):
+        issue = cards.get(cap["card"])
+        if issue is None:
+            return {"sem_dado": True}
+        if issue.get("state") == "OPEN":
+            enviado = data_do_envio(issue.get("body"))
+            dias = (hoje - enviado).days if enviado else None
+            return {"issue": cap["card"], "titulo": issue.get("title"),
+                    "enviado_em": enviado.isoformat() if enviado else None, "dias": dias,
+                    "cobranca": cobranca(issue.get("title"), enviado, dias) if enviado else None}
+    if ultimo["cor"] == "vermelho":
+        return {"falta_abrir": True}
+    return None
+
+
+def anotar_pedidos(caminhos):
+    caps = [c for caminho in caminhos for c in caminho["capacidades"]]
+    cards = ler_cards(c["card"] for c in caps if c.get("card"))
+    hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    for c in caps:
+        c["pedido"] = pedido(c, c["ultimo_estado"], cards, hoje)
+
+
+# Estudos e o que falta cadastrar (issue #93)
+
+
+ESTUDOS = ("ana/api-mv/cadeias-gh.md", "ana/api-mv/perguntas-global-health.md")
+
+
+def trechos(fonte):
+    """Um estudo em trechos para a busca: cada titulo (#, ## ou ###) com o texto ate o proximo."""
+    partes, titulo, linhas, cerca = [], None, [], False
+    for linha in [*(RAIZ / fonte).read_text(encoding="utf-8").splitlines(), "# fim"]:
+        cerca = cerca != linha.startswith("```")
+        cabeca = None if cerca else re.match(r"#{1,3} (.+)", linha)
+        if not cabeca:
+            linhas.append(linha)
+            continue
+        texto = "\n".join(linhas).strip()
+        if titulo and texto:
+            partes.append({"fonte": fonte, "titulo": titulo, "texto": texto})
+        titulo, linhas = cabeca.group(1).strip(), []
+    return partes
+
+
+def falta_cadastrar(cat, caminhos):
+    """Capacidades amarelas ou vermelhas cuja origem e cadastro no SoulMV ou no Painel GH."""
+    cadastro = cat.get("cadastro", {})
+    return [{"capacidade": c["id"], **cadastro[c["id"]]}
+            for caminho in caminhos for c in caminho["capacidades"]
+            if c["id"] in cadastro and c["ultimo_estado"]["cor"] in ("amarelo", "vermelho")]
+
+
 # Os tres usos
 
 
@@ -510,8 +633,11 @@ def cmd_mapa():
         caps = sorted((c for c in cat["capacidades"] if c["caminho"] == caminho["id"]), key=lambda c: c["ordem"])
         caminhos.append({**caminho, "capacidades": [{**c, "ultimo_estado": ultimo_estado(c["id"], historico)}
                                                     for c in caps]})
+    anotar_pedidos(caminhos)
     emitir({"versao_contrato": cat["versao_contrato"], "ambiente": "homologacao",
-            "caminhos": caminhos, "cadeias": cat["cadeias"], "historico": resumo_historico(cat, historico)})
+            "caminhos": caminhos, "cadeias": cat["cadeias"], "historico": resumo_historico(cat, historico),
+            "estudos": [t for fonte in ESTUDOS for t in trechos(fonte)],
+            "falta_cadastrar": falta_cadastrar(cat, caminhos)})
 
 
 def cmd_testar(cap_id):

@@ -15,8 +15,10 @@ import sys
 import threading
 import time
 import urllib.parse
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -598,3 +600,141 @@ def test_varredura_reprova_cpf_nome_de_paciente_e_token_na_saida(gh, historico):
     assert "CARDIOLOGIA" in saidas[4]  # a varredura olha uma saída que tem conteúdo
     for texto in saidas:
         assert texto and not varrer(texto), varrer(texto)
+
+
+# Issue #93: pedido, cobrança, estudos e o que falta cadastrar no `mapa`.
+# O `mapa` lê o card no GitHub pelo `gh`; aqui um `gh` falso no PATH responde.
+
+GH_FALSO = """#!{python}
+import json, os, sys, time
+dados = json.loads(open(os.environ["FALSO_GITHUB"], encoding="utf-8").read())
+time.sleep(dados.get("demora", 0))
+args = sys.argv[1:]
+if args[:2] != ["issue", "view"]:
+    sys.exit(2)
+issue = dados.get("issues", {{}}).get(args[2].lstrip("#"))
+if issue is None:
+    print("could not resolve to an issue", file=sys.stderr)
+    sys.exit(1)
+print(json.dumps(issue))
+"""
+
+COMUNICACAO_5 = """## Contexto
+
+Texto.
+
+## Comunicação (ADR-0036)
+
+Para quem: o analista de TI do hospital.
+Pedido enviado: 16/nov/2026, por WhatsApp, no grupo, marcando o analista.
+Como saber que acabou: `GET /exames` devolve pelo menos um item com agenda.
+
+## Critérios
+"""
+
+
+@pytest.fixture(autouse=True)
+def github_falso(tmp_path, monkeypatch):
+    """Nenhum teste fala com o GitHub de verdade: o `gh` do PATH é o falso."""
+    pasta = tmp_path / "bin-github"
+    pasta.mkdir()
+    gh_falso = pasta / "gh"
+    gh_falso.write_text(GH_FALSO.format(python=sys.executable), encoding="utf-8")
+    gh_falso.chmod(0o755)
+    dados = tmp_path / "github.json"
+    dados.write_text(json.dumps({"issues": {}}), encoding="utf-8")
+    monkeypatch.setenv("PATH", f"{pasta}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FALSO_GITHUB", str(dados))
+
+    def responder(issues, demora=0):
+        dados.write_text(json.dumps({"issues": issues, "demora": demora}), encoding="utf-8")
+    return responder
+
+
+def cap(mapa, cap_id):
+    return next(c for c in capacidades(mapa) if c["id"] == cap_id)
+
+
+def test_capacidade_com_card_traz_envio_dias_e_cobranca(github_falso, historico):
+    github_falso({"5": {"number": 5, "state": "OPEN", "body": COMUNICACAO_5,
+                        "title": "Perguntar ao TI do hospital: agenda de exame no SoulMV de teste"}})
+    mapa = saida(rodar("mapa", historico=historico))
+
+    pedido = cap(mapa, "exames")["pedido"]
+    hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    dias = (hoje - date(2026, 11, 16)).days
+    assert pedido["issue"] == "#5"
+    assert pedido["titulo"] == "Perguntar ao TI do hospital: agenda de exame no SoulMV de teste"
+    assert pedido["enviado_em"] == "2026-11-16"
+    assert pedido["dias"] == dias
+    linhas = pedido["cobranca"].splitlines()
+    assert linhas[0].startswith("Fala")
+    assert linhas[-1] == "Qualquer coisa me chama."
+    assert "16/11" in pedido["cobranca"] and "agenda de exame no SoulMV de teste" in pedido["cobranca"]
+    assert f"{dias} dias" in pedido["cobranca"]
+    assert "Perguntar ao TI" not in pedido["cobranca"]
+    assert all(len(linha) <= 60 for linha in linhas)
+
+
+def test_cobranca_nao_tem_travessao_nem_dado_de_paciente(github_falso, historico):
+    titulo = (f"Perguntar ao TI do hospital: agenda da sonda {CPF_SONDA} \u2014 telefone "
+              f"{TELEFONE_SONDA} \u2013 CPF 663.011.027-70")
+    github_falso({"5": {"number": 5, "state": "OPEN", "title": titulo, "body": COMUNICACAO_5}})
+    mapa = saida(rodar("mapa", historico=historico))
+
+    cobranca = cap(mapa, "exames")["pedido"]["cobranca"]
+    assert "agenda da sonda" in cobranca  # a varredura olha uma cobrança que tem o assunto
+    assert "\u2014" not in cobranca and "\u2013" not in cobranca
+    assert not varrer(cobranca), varrer(cobranca)
+
+
+def test_sem_resposta_do_github_no_prazo_o_pedido_sai_sem_dado(github_falso, historico, monkeypatch):
+    github_falso({"5": {"number": 5, "state": "OPEN", "title": "Exames", "body": COMUNICACAO_5}}, demora=10)
+    monkeypatch.setenv("MAPA_GITHUB_PRAZO", "1")
+
+    inicio = time.monotonic()
+    r = rodar("mapa", historico=historico)
+    gasto = time.monotonic() - inicio
+
+    assert r.returncode == 0, r.stderr
+    mapa = saida(r)
+    assert gasto < 6
+    assert cap(mapa, "exames")["pedido"] == {"sem_dado": True}
+    assert cap(mapa, "agendar")["pedido"] == {"sem_dado": True}
+    assert len(capacidades(mapa)) == 24
+
+
+def test_capacidade_vermelha_sem_card_traz_falta_abrir_pedido(historico):
+    mapa = saida(rodar("mapa", historico=historico))
+
+    instrucoes = cap(mapa, "instrucoes_horario")  # semente de 16/11: HTTP 500, sem card
+    assert instrucoes["card"] is None and instrucoes["ultimo_estado"]["cor"] == "vermelho"
+    assert instrucoes["pedido"] == {"falta_abrir": True}
+    cpf = cap(mapa, "pessoa_por_cpf")  # sem card e não vermelha: nada a pedir
+    assert cpf["card"] is None and cpf["ultimo_estado"]["cor"] != "vermelho"
+    assert cpf["pedido"] is None
+
+
+def test_estudos_saem_em_trechos_com_titulo_e_a_lista_do_que_falta_cadastrar(historico):
+    mapa = saida(rodar("mapa", historico=historico))
+
+    estudos = mapa["estudos"]
+    assert {e["fonte"] for e in estudos} == {"ana/api-mv/cadeias-gh.md",
+                                             "ana/api-mv/perguntas-global-health.md"}
+    assert all(set(e) == {"fonte", "titulo", "texto"} and e["titulo"] and e["texto"] for e in estudos)
+    titulos = [e["titulo"] for e in estudos]
+    assert "Cadeia D: agendar consulta (a vitrine, bloqueada no elo 1)" in titulos
+    assert "Perguntas para o TI do hospital (esquemas MVBIKE e MVINTEGRA)" in titulos
+    assert not any(t.startswith("#") for t in titulos)
+    cadeia_e = next(e for e in estudos if e["titulo"].startswith("Cadeia E"))
+    assert "Cadeia F" not in cadeia_e["texto"]
+
+    # Semente de 16/11: exames vazio (amarelo), agendar 417 (vermelho), especialidades ok (verde).
+    falta = {f["capacidade"]: f for f in mapa["falta_cadastrar"]}
+    assert {"exames", "agendar"} <= set(falta)
+    assert "especialidades" not in falta and "instrucoes_horario" not in falta
+    for item in mapa["falta_cadastrar"]:
+        assert set(item) == {"capacidade", "o_que", "onde"} and item["o_que"]
+        assert item["onde"] in ("SoulMV", "Painel GH", "SoulMV e Painel GH")
+        assert cap(mapa, item["capacidade"])["ultimo_estado"]["cor"] in ("amarelo", "vermelho")
+    assert falta["agendar"]["onde"] == "SoulMV"
