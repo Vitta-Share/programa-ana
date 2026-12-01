@@ -159,8 +159,9 @@ h2 { font-family: var(--serifa); font-size: 26px; font-weight: 600; margin: 0 0 
 
 .ficha {
   position: fixed;
+  pointer-events: none;
   z-index: 10;
-  width: min(440px, calc(100vw - 24px));
+  width: min(760px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
   overflow: auto;
   padding: 16px 18px;
@@ -171,7 +172,9 @@ h2 { font-family: var(--serifa); font-size: 26px; font-weight: 600; margin: 0 0 
 }
 .ficha h4 { margin: 0; font-family: var(--serifa); font-size: 20px; }
 .ficha .chamada { font-family: var(--mono); font-size: 12px; color: var(--tinta-suave); margin: 2px 0 10px; }
-.ficha dl { margin: 0; }
+.ficha dl { margin: 0; column-count: 2; column-gap: 24px; }
+.ficha dd { break-inside: avoid; }
+@media (max-width: 700px) { .ficha dl { column-count: 1; } }
 .ficha dt { margin-top: 10px; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--tinta-suave); }
 .ficha dd { margin: 2px 0 0; }
 .ficha ul { margin: 2px 0 0; padding-left: 18px; }

@@ -184,7 +184,7 @@ def test_pagina_nao_faz_chamada_de_rede():
         assert not CHAMADA_DE_REDE.search(texto), f"{arq.relative_to(RAIZ)}: {CHAMADA_DE_REDE.search(texto).group(0)}"
     html = (PAGINA / "index.html").read_text(encoding="utf-8")
     for src in re.findall(r"(?:src|href)=\"([^\"]+)\"", html):
-        assert (PAGINA / src).is_file(), f"recurso fora da pasta da página: {src}"
+        assert src == "data:," or (PAGINA / src).is_file(), f"recurso fora da pasta da página: {src}"
 
 
 def test_pagina_sem_travessao():

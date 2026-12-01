@@ -138,6 +138,7 @@ O "app" do fluxo é a pasta `ana/`: PR que toca `ana/` passa pelo `ana-revisor`;
 | `ana/` | O "app" do fluxo: a Ana | Tudo que define e prova o comportamento da Ana mora junto | `prompt/` (fonte do prompt e o `compilar.py`), `bancada/` (cenários, conversas e diagnósticos das baterias), `api-mv/` (dicionário do Oracle e scripts só de leitura da base TST e da Global Health homolog), `api-hospital/` (a API do app do hospital), `plataforma/` (achados e scripts da fazer.ai e do Chatwoot), `base-conhecimento/` (tabelas de negócio), `briefings/` e `workflows/` (era n8n, acervo) | Toda mudança aqui passa pelo `ana-revisor` |
 | `contrato/` | Contrato de Serviços Contínuos da VITTA TECH | O contrato sai de fonte versionada, não de documento solto | `fonte/` (o texto e os metadados), `gerado/` (PDF e HTML), `hospital/` (a versão revisada pelo jurídico), `legado/` (a versão anterior) e o `LEIA-ME.md` com o comando de publicar | Ao mexer no contrato |
 | `docs/` | Documentação viva | Ver a tabela abaixo | | |
+| `entendimento/` | O Entendimento da Global Health, página estática com design próprio | Abrir o desenho da API em qualquer lugar, sem ligar o PedroOS (PRD #89) | `gerar.py` (lê o `mapa` do `mapa-gh.py` e grava `dados/entendimento.json`, recusando CPF, token, URL de ambiente e credencial), `index.html` (aba Mapa) e `assets/` | `python3 entendimento/gerar.py`; abrir com `python3 -m http.server -d entendimento` |
 | `os/` | O que sobrou do antigo cockpit (o painel agora é o PedroOS) | Os JSON curados e o termômetro do `/check` ainda são lidos | `dados/` (os JSON que o `retrato/gerar.py` e a bancada leem) e `roadmap_github.py` (lê as issues pelo `gh`) | O `/check` mede por ele |
 | `pos-atendimento/` | Specs do agente de pós-atendimento | O próximo agente do hospital começa desenhado | Arquitetura analítica, templates da Meta e viabilidade do webchat | Quando o pós-atendimento entrar no roadmap |
 | `retrato/` | O Retrato da Ana, site estático para o diretor do hospital | O diretor vê o que a Ana faz sem abrir o repositório (ADR-0028) | `gerar.py` (grava `dados/retrato.json`), `index.html`, `assets/` e `curadoria.json` | `python3 retrato/gerar.py`; publicar é ato do Pedro |
@@ -195,6 +196,9 @@ docs/agents
 docs/onboarding
 docs/painel
 docs/spec
+entendimento
+entendimento/assets
+entendimento/dados
 os
 os/dados
 pos-atendimento
