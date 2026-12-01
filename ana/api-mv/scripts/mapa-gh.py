@@ -510,7 +510,7 @@ def cmd_mapa():
         caminhos.append({**caminho, "capacidades": [{**c, "ultimo_estado": ultimo_estado(c["id"], historico)}
                                                     for c in caps]})
     emitir({"versao_contrato": cat["versao_contrato"], "ambiente": "homologacao",
-            "caminhos": caminhos, "historico": resumo_historico(cat, historico)})
+            "caminhos": caminhos, "cadeias": cat["cadeias"], "historico": resumo_historico(cat, historico)})
 
 
 def cmd_testar(cap_id):

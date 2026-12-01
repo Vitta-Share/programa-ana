@@ -19,6 +19,81 @@
       "nome": "Gestão"
     }
   ],
+  "cadeias": [
+    {
+      "id": "A",
+      "nome": "Paciente novo chega pelo WhatsApp",
+      "historia": "A busca por CPF não acha ninguém, a Ana cadastra, e o cadastro que não existia volta pelo telefone, com a lista de agendamentos vazia, como deve ser para quem acabou de chegar.",
+      "capacidades": [
+        "pessoa_por_cpf",
+        "cadastrar_paciente",
+        "pessoa_por_telefone",
+        "listar_agendamentos"
+      ]
+    },
+    {
+      "id": "B",
+      "nome": "Paciente conhecido",
+      "historia": "O paciente-sonda, criado em julho, continua lá: a busca por CPF o acha, e as carteiras e os agendamentos voltam vazios, coerentes com o que nunca gravamos para ele.",
+      "capacidades": [
+        "pessoa_por_cpf",
+        "carteiras",
+        "listar_agendamentos"
+      ]
+    },
+    {
+      "id": "C",
+      "nome": "Convênio e carteiras",
+      "historia": "A árvore do convênio (convênio, plano, subplano) e a carteira do paciente, cadastrada e excluída. A lista de convênios é por especialidade (ADR-0025), então a cadeia começa nela.",
+      "capacidades": [
+        "especialidades",
+        "convenios",
+        "planos",
+        "subplanos",
+        "cadastrar_carteira",
+        "excluir_carteira"
+      ]
+    },
+    {
+      "id": "D",
+      "nome": "Agendar consulta",
+      "historia": "A vitrine: especialidade, médicos, convênio, plano, horários livres, instrução e tipo de consulta, até a marcação. Destravou em 26/08/2026 com o botão do médico no Painel; a marcação ainda recusa todo convênio.",
+      "capacidades": [
+        "especialidades",
+        "prestadores",
+        "convenios",
+        "planos",
+        "horarios",
+        "instrucoes_horario",
+        "tipos_consulta",
+        "agendar"
+      ]
+    },
+    {
+      "id": "E",
+      "nome": "Agendar exame",
+      "historia": "O que o exame tem a mais que a consulta: triagem que pode impedir a marcação, preparo e anexos que sobem para a Global Health. Parada no primeiro elo enquanto nenhum exame estiver publicado.",
+      "capacidades": [
+        "exames",
+        "perguntas_exame",
+        "instrucao_geral_exame",
+        "anexos_exigidos",
+        "enviar_anexo",
+        "agendar"
+      ]
+    },
+    {
+      "id": "F",
+      "nome": "Gerir o que foi agendado",
+      "historia": "Listar, detalhar, remarcar e cancelar. Só as duas leituras rodam; remarcar e cancelar gravam no Soul e ficam na bancada.",
+      "capacidades": [
+        "listar_agendamentos",
+        "detalhe_agendamento",
+        "reagendar",
+        "cancelar"
+      ]
+    }
+  ],
   "capacidades": [
     {
       "id": "pessoa_por_cpf",
@@ -27,6 +102,20 @@
       "chamada": "GET /pessoas",
       "tipo": "leitura",
       "promessa": "Diz se a pessoa já tem cadastro, procurando pelo CPF.",
+      "essencial": "É a porta de entrada da Ana: sem saber se o paciente já tem cadastro, ela não sabe se pede os dados para cadastrar ou se segue para marcar. O CPF é o que liga o paciente à carteira, ao agendamento e à triagem.",
+      "depende_de": [],
+      "origem_soul": {
+        "tabela": "Cadastro de pessoas da própria Global Health; o par no Soul seria PACIENTE (NR_CPF)",
+        "tela": "Nenhuma tela do Soul: o cadastro nasce pela API",
+        "selo": "hipotese",
+        "fonte": "cadeias-gh.md (a cadeia A grava no banco da Global Health) e perguntas-global-health.md, pergunta 24 (o paciente criado pela API existe no Soul?)"
+      },
+      "falha": {
+        "vazio": "O CPF não tem cadastro. Para a Ana é caminho normal (paciente novo); no Mapa quer dizer que o paciente-sonda sumiu da homologação.",
+        "erro": "A Global Health recusou a busca, quase sempre por token inválido ou CPF fora do formato de 11 dígitos.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana não identifica ninguém e todo atendimento de agenda para.",
+        "bloqueado": "Não fica bloqueada: é porta de entrada e não espera dado de nenhuma outra capacidade."
+      },
       "ferramenta_ana": "buscar_paciente_por_cpf",
       "ligada": true,
       "chamada_pelo_prompt": true,
@@ -46,6 +135,20 @@
       "chamada": "GET /pessoas",
       "tipo": "leitura",
       "promessa": "Diz se a pessoa já tem cadastro, procurando pelo telefone.",
+      "essencial": "Deixa a Ana reconhecer o paciente pelo número do WhatsApp antes de pedir o CPF, o que poupa uma pergunta. O CPF continua sendo a confirmação, porque o telefone pode ser de outra pessoa.",
+      "depende_de": [],
+      "origem_soul": {
+        "tabela": "Cadastro de pessoas da Global Health; o par no Soul seria PACIENTE (NR_DDD_CELULAR e NR_CELULAR)",
+        "tela": "Nenhuma tela do Soul: o telefone vem do cadastro feito pela API",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md (achado 8, o DDD em coluna própria) e cadeias-gh.md (cadeia A, elo A4)"
+      },
+      "falha": {
+        "vazio": "Nenhum cadastro com esse telefone. Para a Ana não é erro: ela pede o CPF.",
+        "erro": "A Global Health recusou a busca; costuma ser o telefone num formato que ela não reconhece (com ou sem o 55 e o DDD).",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana perde o atalho e pede o CPF.",
+        "bloqueado": "No Mapa a busca usa o telefone do paciente-sonda, que só vem da busca por CPF; se o CPF não achou a sonda, não há telefone para procurar. Na conversa o telefone vem do próprio WhatsApp."
+      },
       "ferramenta_ana": "buscar_paciente_por_telefone",
       "ligada": true,
       "chamada_pelo_prompt": true,
@@ -65,6 +168,25 @@
       "chamada": "POST /pessoas",
       "tipo": "escrita",
       "promessa": "Cadastra ou atualiza os dados de uma pessoa.",
+      "essencial": "Sem cadastro não há marcação: o agendamento exige o CPF de alguém que a Global Health conhece, então o paciente novo precisa ser cadastrado antes.",
+      "depende_de": [
+        {
+          "capacidade": "pessoa_por_cpf",
+          "dado": "a confirmação de que o CPF ainda não tem cadastro"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "Cadastro de pessoas da Global Health; se ele desce para o PACIENTE do Soul é pergunta aberta",
+        "tela": "Nenhuma tela do Soul: a gravação é pela API",
+        "selo": "hipotese",
+        "fonte": "perguntas-global-health.md, pergunta 24"
+      },
+      "falha": {
+        "vazio": "Escrita não devolve lista: o equivalente ao vazio é a API aceitar sem devolver o id, o que nunca foi visto.",
+        "erro": "HTTP 417 com a regra de negócio, como \"O nome da pessoa não pode conter números\" (06/08/2026): o nome vindo do WhatsApp precisa de limpeza antes.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana não sabe se o cadastro gravou e busca o CPF de novo antes de tentar outra vez.",
+        "bloqueado": "Escrita nunca roda pelo Mapa (ADR-0038); a ferramenta também está fora da permissão da Ana desde o ADR-0014."
+      },
       "ferramenta_ana": "cadastrar_paciente",
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -84,6 +206,25 @@
       "chamada": "GET /carteiras",
       "tipo": "leitura",
       "promessa": "Lista as carteiras de convênio que a pessoa tem cadastradas.",
+      "essencial": "Mostra o convênio e a carteirinha que o paciente já usou, para a Ana não perguntar de novo a quem volta.",
+      "depende_de": [
+        {
+          "capacidade": "pessoa_por_cpf",
+          "dado": "o CPF do paciente com cadastro"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "Carteiras da Global Health; no Soul a carteirinha fica no horário marcado (IT_AGENDA_CENTRAL: NR_CARTEIRA, CD_CONVENIO, CD_CON_PLA)",
+        "tela": "Nenhuma tela do Soul identificada",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md (IT_AGENDA_CENTRAL)"
+      },
+      "falha": {
+        "vazio": "O paciente não tem carteira salva; com o paciente-sonda é o esperado, porque nunca cadastramos carteira para ele.",
+        "erro": "A Global Health recusou a busca; com CPF de paciente cadastrado, aponta defeito do lado dela.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana pergunta o convênio, como faria com quem chega pela primeira vez.",
+        "bloqueado": "Sem o paciente identificado pela busca por CPF não há de quem listar carteira."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -103,6 +244,33 @@
       "chamada": "POST /carteiras",
       "tipo": "escrita",
       "promessa": "Cadastra ou atualiza uma carteira de convênio.",
+      "essencial": "Guarda o convênio e a carteirinha do paciente para a próxima marcação; na marcação por convênio o número da carteira (nrCarteira) é obrigatório.",
+      "depende_de": [
+        {
+          "capacidade": "pessoa_por_cpf",
+          "dado": "o CPF do paciente"
+        },
+        {
+          "capacidade": "convenios",
+          "dado": "o idConvenio escolhido"
+        },
+        {
+          "capacidade": "planos",
+          "dado": "o idPlano escolhido"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "Carteiras da Global Health; no Soul, NR_CARTEIRA e DT_VALIDADE_CARTEIRA ficam no horário marcado (IT_AGENDA_CENTRAL)",
+        "tela": "Nenhuma tela do Soul identificada",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md e cadeias-gh.md (cadeia C, elo C4)"
+      },
+      "falha": {
+        "vazio": "Escrita não devolve lista: o equivalente ao vazio é gravar sem devolver o id da carteira.",
+        "erro": "HTTP 417 com a regra de negócio, como \"nrCarteira é obrigatório.\" (06/08/2026): a API valida de verdade.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; só listando as carteiras de novo dá para saber se gravou.",
+        "bloqueado": "Escrita nunca roda pelo Mapa (ADR-0038); fica para a bancada."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -122,6 +290,25 @@
       "chamada": "DELETE /carteiras/{id}",
       "tipo": "escrita",
       "promessa": "Exclui uma carteira de convênio.",
+      "essencial": "Apaga a carteira vencida ou errada, para a Ana não oferecer de novo um convênio que o paciente não tem mais.",
+      "depende_de": [
+        {
+          "capacidade": "carteiras",
+          "dado": "o id da carteira a excluir"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "Carteiras da Global Health",
+        "tela": "Nenhuma tela do Soul identificada",
+        "selo": "hipotese",
+        "fonte": "Contrato v1.10, pág. 5"
+      },
+      "falha": {
+        "vazio": "Escrita não devolve lista: o equivalente ao vazio é o id da carteira já não existir.",
+        "erro": "A Global Health recusou a exclusão; com id que não veio da lista de carteiras, é o esperado.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana lista as carteiras de novo para saber se apagou.",
+        "bloqueado": "Escrita nunca roda pelo Mapa (ADR-0038); e sem carteira criada não há id para excluir."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -141,6 +328,20 @@
       "chamada": "GET /consultas",
       "tipo": "leitura",
       "promessa": "Lista as consultas publicadas, pesquisando pelo texto digitado.",
+      "essencial": "É o começo de toda marcação de consulta: devolve o idItemAgendamento, que os médicos, os convênios e os horários exigem.",
+      "depende_de": [],
+      "origem_soul": {
+        "tabela": "ITEM_AGENDAMENTO (TP_ITEM A, ambulatório)",
+        "tela": "Painel de Controle da Global Health, Agenda > Itens Agendamento",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md (ITEM_AGENDAMENTO) e cadeias-gh.md (o item Consulta Cardiologica publicado)"
+      },
+      "falha": {
+        "vazio": "Nenhuma consulta publicada: o item não está cadastrado no Soul ou não está ligado no Painel. Hoje só a Cardiologia está publicada na homologação.",
+        "erro": "A Global Health recusou a pesquisa; ela não depende de dado nosso, então é defeito ou token.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; nenhuma marcação de consulta começa.",
+        "bloqueado": "Não fica bloqueada: é porta de entrada da cadeia da consulta."
+      },
       "ferramenta_ana": "consultar_especialidades_agenda",
       "ligada": true,
       "chamada_pelo_prompt": true,
@@ -164,6 +365,25 @@
       "chamada": "GET /prestadores",
       "tipo": "leitura",
       "promessa": "Lista os médicos publicados, por especialidade.",
+      "essencial": "Diz quais médicos atendem a especialidade, para a Ana responder quem atende e mostrar só os horários do médico que o paciente pediu.",
+      "depende_de": [
+        {
+          "capacidade": "especialidades",
+          "dado": "o idItemAgendamento da especialidade"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "ESCALA_CENTRAL e AGENDA_CENTRAL (CD_PRESTADOR): o médico aparece pelo botão, mas ter horário depende da escala dele no Soul",
+        "tela": "Painel de Controle da Global Health, Agenda > Itens Agendamento (o botão do médico)",
+        "selo": "provado",
+        "fonte": "cadeias-gh.md, cadeia D em 26/08/2026: ligar o botão de dois médicos na tela fez a API passar de 2 para 4 médicos, sem outra mudança; um deles segue publicado e sem horário, por falta de escala"
+      },
+      "falha": {
+        "vazio": "Nenhum médico com o botão ligado na tela do Painel para a especialidade; quem resolve é quem administra o Painel.",
+        "erro": "A Global Health recusou a busca. O parâmetro pesquisa nunca casa (pergunta 23), então a busca vai pelo idItemAgendamento.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite. Com somentePrestadoresComHorario ligado isso acontece sempre (60 segundos em 5 de 5 tentativas, pergunta 22).",
+        "bloqueado": "Sem especialidade publicada não há idItemAgendamento para perguntar os médicos."
+      },
       "ferramenta_ana": "consultar_prestadores_agenda",
       "ligada": true,
       "chamada_pelo_prompt": true,
@@ -187,6 +407,25 @@
       "chamada": "GET /convenios",
       "tipo": "leitura",
       "promessa": "Lista os convênios aceitos para a especialidade.",
+      "essencial": "Responde se o hospital aceita o convênio do paciente naquela especialidade (ADR-0025) e dá o idConvenio, inclusive o do Particular, que o horário exige.",
+      "depende_de": [
+        {
+          "capacidade": "especialidades",
+          "dado": "o idItemAgendamento: a lista de convênios é por especialidade"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "CONVENIO, vinculado à agenda na aba Convênio do Cadastro de Agendas",
+        "tela": "Soul, Cadastro de Agendas, aba Convênio; ou o De/Para do Painel, que na homologação está vazio",
+        "selo": "hipotese",
+        "fonte": "perguntas-global-health.md, pergunta 21 (a lista vem do cadastro do MV ou do De/Para?)"
+      },
+      "falha": {
+        "vazio": "Nenhum convênio para a especialidade; sem o idItemAgendamento, ou com um que não existe, a lista também volta vazia.",
+        "erro": "A Global Health recusou a busca; com idItemAgendamento que veio da lista, não é o esperado.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite, como em 15/11/2026; a Ana não confirma cobertura nem chega no horário.",
+        "bloqueado": "Sem especialidade publicada não há idItemAgendamento."
+      },
       "ferramenta_ana": "consultar_convenios_agenda",
       "ligada": true,
       "chamada_pelo_prompt": true,
@@ -214,6 +453,29 @@
       "chamada": "GET /convenios/{id}/planos",
       "tipo": "leitura",
       "promessa": "Lista os planos do convênio escolhido.",
+      "essencial": "O horário exige o idPlano; sem ele a Ana não chega na agenda, nem no Particular (Apartamento ou Enfermaria).",
+      "depende_de": [
+        {
+          "capacidade": "convenios",
+          "dado": "o idConvenio escolhido"
+        },
+        {
+          "capacidade": "especialidades",
+          "dado": "o idItemAgendamento da especialidade"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "CON_PLA (planos do convênio)",
+        "tela": "Soul, cadastro de convênios e planos (o plano precisa permitir atendimento ambulatorial)",
+        "selo": "hipotese",
+        "fonte": "perguntas-global-health.md (CON_PLA) e cadeias-gh.md (prova da finalização, 08/09/2026)"
+      },
+      "falha": {
+        "vazio": "O convênio não tem plano para a especialidade; a cadeia para aqui.",
+        "erro": "A Global Health recusou a busca; com idConvenio vindo da lista, é defeito do lado dela.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; sem plano não há horário.",
+        "bloqueado": "Sem convênio escolhido não há idConvenio para listar planos."
+      },
       "ferramenta_ana": "consultar_planos_convenio",
       "ligada": true,
       "chamada_pelo_prompt": true,
@@ -241,6 +503,29 @@
       "chamada": "GET /convenios/{id}/planos/{idPlano}/subPlanos",
       "tipo": "leitura",
       "promessa": "Lista os subplanos do plano escolhido (a maioria dos hospitais não usa).",
+      "essencial": "Só pesa se o hospital usar subplano: a marcação aceita o idSubPlano vazio, e o Particular não tem subplano.",
+      "depende_de": [
+        {
+          "capacidade": "convenios",
+          "dado": "o idConvenio escolhido"
+        },
+        {
+          "capacidade": "planos",
+          "dado": "o idPlano escolhido"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "Subplano do convênio; no Soul, IT_AGENDA_CENTRAL.CD_SUB_PLANO",
+        "tela": "Soul, cadastro de convênios e planos",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md e perguntas-global-health.md, pergunta 13 (o hospital usa subplanos?)"
+      },
+      "falha": {
+        "vazio": "Nenhum subplano: é o normal para o Particular e para a maioria dos hospitais.",
+        "erro": "A Global Health recusou a busca; com ids que vieram da cadeia, não é o esperado.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana pode seguir sem subplano.",
+        "bloqueado": "Sem plano escolhido não há idPlano."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -260,6 +545,33 @@
       "chamada": "GET /agendas/v2",
       "tipo": "leitura",
       "promessa": "Lista os horários livres dos próximos 14 dias para especialidade, convênio e plano.",
+      "essencial": "É a resposta que o paciente quer: os horários livres. Sem eles a Ana não oferece nada e passa a conversa para a central.",
+      "depende_de": [
+        {
+          "capacidade": "especialidades",
+          "dado": "o idItemAgendamento da especialidade"
+        },
+        {
+          "capacidade": "convenios",
+          "dado": "o idConvenio escolhido"
+        },
+        {
+          "capacidade": "planos",
+          "dado": "o idPlano escolhido"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "IT_AGENDA_CENTRAL (horário livre: CD_PACIENTE nulo e SN_BLOQUEADO N) dentro de uma AGENDA_CENTRAL liberada",
+        "tela": "Soul, Cadastro de Agendas e a geração da agenda a partir da escala",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md (leitura de disponibilidade, pergunta 6 ao TI)"
+      },
+      "falha": {
+        "vazio": "Nenhum horário livre nos 14 dias da janela. Com idConvenio ou idPlano que não existe a resposta é igual, por isso os ids só vêm dos elos anteriores.",
+        "erro": "HTTP 500 quando falta um dos três ids ou ele vai vazio.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite, como em 15/11/2026; a Ana não oferece horário.",
+        "bloqueado": "Faltam a especialidade, o convênio e o plano montados ao vivo."
+      },
       "ferramenta_ana": "consultar_horarios_livres",
       "ligada": true,
       "chamada_pelo_prompt": true,
@@ -287,6 +599,25 @@
       "chamada": "GET /consultas/tipos",
       "tipo": "leitura",
       "promessa": "Lista os tipos de consulta (primeira consulta, retorno) que a agenda aceita.",
+      "essencial": "Dá o idTipoMarcacao (primeira consulta ou retorno), que a marcação exige.",
+      "depende_de": [
+        {
+          "capacidade": "horarios",
+          "dado": "o idAgenda do horário escolhido"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "TIP_MAR (tipos de marcação)",
+        "tela": "Soul, tipos de marcação da agenda",
+        "selo": "hipotese",
+        "fonte": "perguntas-global-health.md (TIP_MAR, confiança média)"
+      },
+      "falha": {
+        "vazio": "A agenda não tem tipo de consulta cadastrado; sem ele não há marcação.",
+        "erro": "HTTP 500 quando chamada sem o idAgenda.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a marcação não fecha.",
+        "bloqueado": "Sem horário livre não há idAgenda."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -306,6 +637,33 @@
       "chamada": "GET /horarios/{id}/instrucoes",
       "tipo": "leitura",
       "promessa": "Devolve as instruções da consulta ou do exame naquele horário.",
+      "essencial": "Responde se a consulta ou o exame pede preparo antes de marcar, com a instrução daquele horário.",
+      "depende_de": [
+        {
+          "capacidade": "horarios",
+          "dado": "o idHorario escolhido"
+        },
+        {
+          "capacidade": "especialidades",
+          "dado": "o idItemAgendamento da especialidade"
+        },
+        {
+          "capacidade": "convenios",
+          "dado": "o idConvenio escolhido"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "Não identificada; candidatas: a orientação do item (ITEM_AGENDAMENTO) ou EXA_RX.DS_ORIENTACAO",
+        "tela": "Não identificada",
+        "selo": "hipotese",
+        "fonte": "perguntas-global-health.md, pergunta 25"
+      },
+      "falha": {
+        "vazio": "Sem instrução cadastrada para o horário.",
+        "erro": "HTTP 500 com idHorario real (08/09/2026): defeito da Global Health, em aberto na pergunta 25.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana não informa preparo.",
+        "bloqueado": "Sem horário livre não há idHorario."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -325,6 +683,37 @@
       "chamada": "POST /anexos/agendamento",
       "tipo": "leitura",
       "promessa": "Diz quais arquivos o paciente precisa mandar para marcar (carteira, pedido médico).",
+      "essencial": "Diz se o paciente precisa mandar carteirinha ou pedido médico antes de marcar, para a Ana pedir o arquivo na conversa.",
+      "depende_de": [
+        {
+          "capacidade": "horarios",
+          "dado": "o idHorario escolhido"
+        },
+        {
+          "capacidade": "especialidades",
+          "dado": "o idItemAgendamento da especialidade"
+        },
+        {
+          "capacidade": "convenios",
+          "dado": "o idConvenio escolhido"
+        },
+        {
+          "capacidade": "planos",
+          "dado": "o idPlano escolhido"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "Configuração de anexos da Global Health; sem par conhecido no Soul",
+        "tela": "Painel de Controle da Global Health",
+        "selo": "hipotese",
+        "fonte": "Contrato v1.10, pág. 8"
+      },
+      "falha": {
+        "vazio": "Nenhum anexo exigido: a marcação segue sem arquivo.",
+        "erro": "A Global Health recusou a consulta; com os quatro ids da cadeia, não é o esperado.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana não sabe se precisa pedir arquivo.",
+        "bloqueado": "Sem horário livre não há idHorario."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -344,6 +733,45 @@
       "chamada": "POST /horarios/agendar",
       "tipo": "escrita",
       "promessa": "Marca o horário para o paciente.",
+      "essencial": "É o objetivo da Ana: marcar de verdade. Tudo antes dela serve para montar os ids que a marcação exige.",
+      "depende_de": [
+        {
+          "capacidade": "pessoa_por_cpf",
+          "dado": "o CPF do paciente com cadastro"
+        },
+        {
+          "capacidade": "especialidades",
+          "dado": "o idItemAgendamento da especialidade"
+        },
+        {
+          "capacidade": "convenios",
+          "dado": "o idConvenio escolhido"
+        },
+        {
+          "capacidade": "planos",
+          "dado": "o idPlano escolhido"
+        },
+        {
+          "capacidade": "horarios",
+          "dado": "o idHorario escolhido"
+        },
+        {
+          "capacidade": "tipos_consulta",
+          "dado": "o idTipoMarcacao"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "IT_AGENDA_CENTRAL: marcar preenche o horário com paciente, item e convênio",
+        "tela": "Soul, Cadastro de Agendas, aba Convênio (o vínculo que a marcação parece exigir)",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md (efetivação) e perguntas-global-health.md, pergunta 24"
+      },
+      "falha": {
+        "vazio": "Escrita não devolve lista: o equivalente ao vazio é aceitar sem devolver o protocolo.",
+        "erro": "HTTP 417 \"Não é possível agendar com o convênio escolhido\" com qualquer convênio (08/09/2026); a hipótese é falta do convênio na aba Convênio das agendas do Soul.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana lista os agendamentos antes de tentar de novo, para não marcar duas vezes.",
+        "bloqueado": "Escrita nunca roda pelo Mapa (ADR-0038); a prova é na bancada."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -367,6 +795,20 @@
       "chamada": "GET /exames",
       "tipo": "leitura",
       "promessa": "Lista os exames publicados, pesquisando pelo texto digitado.",
+      "essencial": "Abre a marcação de exame, com o idItemAgendamento do exame que a triagem e o preparo exigem.",
+      "depende_de": [],
+      "origem_soul": {
+        "tabela": "ITEM_AGENDAMENTO (TP_ITEM I, imagem, ou L, laboratório) e EXA_RX",
+        "tela": "Painel de Controle da Global Health, Agenda > Itens Agendamento",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md (ITEM_AGENDAMENTO e EXA_RX)"
+      },
+      "falha": {
+        "vazio": "Nenhum exame publicado: falta cadastrar a agenda de exame no Soul e ligar no Painel, como era com a Cardiologia antes de 26/08/2026.",
+        "erro": "A Global Health recusou a pesquisa; ela não depende de dado nosso, então é defeito ou token.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; nenhuma marcação de exame começa.",
+        "bloqueado": "Não fica bloqueada: é porta de entrada da cadeia do exame."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -390,6 +832,29 @@
       "chamada": "GET /exames/perguntas",
       "tipo": "leitura",
       "promessa": "Lista as perguntas de triagem do exame; uma resposta pode impedir a marcação.",
+      "essencial": "Faz a triagem do exame: uma resposta com impedeRealizacao S impede a marcação, e a Ana passa a conversa para humano.",
+      "depende_de": [
+        {
+          "capacidade": "exames",
+          "dado": "o idItemAgendamento do exame"
+        },
+        {
+          "capacidade": "pessoa_por_cpf",
+          "dado": "o CPF do paciente"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "Não identificada no Soul",
+        "tela": "Não identificada",
+        "selo": "hipotese",
+        "fonte": "Contrato v1.10, pág. 10"
+      },
+      "falha": {
+        "vazio": "O exame não tem pergunta de triagem: a marcação segue.",
+        "erro": "A Global Health recusou a busca; com exame publicado e CPF cadastrado, não é o esperado.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana não marca exame sem a triagem.",
+        "bloqueado": "Sem exame publicado, ou sem o paciente identificado pela busca por CPF."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -409,6 +874,25 @@
       "chamada": "GET /exames/instrucaoGeral",
       "tipo": "leitura",
       "promessa": "Devolve o preparo geral do exame.",
+      "essencial": "Dá o preparo do exame (jejum, por exemplo) para a Ana avisar antes de marcar.",
+      "depende_de": [
+        {
+          "capacidade": "exames",
+          "dado": "o idItemAgendamento do exame"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "EXA_RX.DS_ORIENTACAO (o texto de preparo)",
+        "tela": "Soul, cadastro do exame",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md (EXA_RX)"
+      },
+      "falha": {
+        "vazio": "Sem instrução de preparo cadastrada para o exame.",
+        "erro": "A Global Health recusou a busca; com exame publicado, não é o esperado.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana não informa o preparo.",
+        "bloqueado": "Sem exame publicado não há idItemAgendamento."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -428,6 +912,25 @@
       "chamada": "POST /anexos/upload",
       "tipo": "escrita",
       "promessa": "Sobe um arquivo do paciente (imagem ou PDF) para a Global Health.",
+      "essencial": "Leva o pedido médico ou a carteirinha que o paciente mandou no WhatsApp para a Global Health, quando o exame exige.",
+      "depende_de": [
+        {
+          "capacidade": "anexos_exigidos",
+          "dado": "o anexo exigido e o seu identificador"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "Nenhuma no Soul: o arquivo vai para o armazenamento da Global Health (S3)",
+        "tela": "Nenhuma",
+        "selo": "hipotese",
+        "fonte": "Contrato v1.10, pág. 9, e perguntas-global-health.md, pergunta 14"
+      },
+      "falha": {
+        "vazio": "Escrita não devolve lista: o equivalente ao vazio é aceitar o arquivo sem devolver o identificador.",
+        "erro": "Formato ou tamanho fora do aceito, ou uma URL de origem que a Global Health não consegue ler (pergunta 14).",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana não sabe se o arquivo subiu.",
+        "bloqueado": "Escrita nunca roda pelo Mapa (ADR-0038); e exige um anexo exigido e uma URL pública."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -447,6 +950,25 @@
       "chamada": "GET /agendamentos",
       "tipo": "leitura",
       "promessa": "Lista os agendamentos ativos do paciente.",
+      "essencial": "Deixa a Ana responder quando é a consulta do paciente e é o primeiro passo para remarcar ou cancelar; também confirma se uma marcação gravou depois de um tempo esgotado.",
+      "depende_de": [
+        {
+          "capacidade": "pessoa_por_cpf",
+          "dado": "o CPF do paciente"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "IT_AGENDA_CENTRAL (os horários ainda por vir marcados para o paciente)",
+        "tela": "Soul, agenda central",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md e perguntas-global-health.md, pergunta 7"
+      },
+      "falha": {
+        "vazio": "Nenhum agendamento ativo; com o paciente-sonda é o esperado, porque nenhuma marcação fechou.",
+        "erro": "HTTP 500 quando o tipoAgendamento vai em minúsculo: o valor exige caixa alta.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana não diz ao paciente quando é a consulta.",
+        "bloqueado": "Sem o paciente identificado pela busca por CPF."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -466,6 +988,25 @@
       "chamada": "GET /agendamentos/{id}",
       "tipo": "leitura",
       "promessa": "Devolve os dados de um agendamento.",
+      "essencial": "Mostra data, médico e status de uma marcação, para confirmar ao paciente ou conferir depois de um erro.",
+      "depende_de": [
+        {
+          "capacidade": "listar_agendamentos",
+          "dado": "o id do agendamento"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "IT_AGENDA_CENTRAL (TP_SITUACAO e HR_AGENDA)",
+        "tela": "Soul, agenda central",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md (IT_AGENDA_CENTRAL)"
+      },
+      "falha": {
+        "vazio": "Agendamento não encontrado pelo id.",
+        "erro": "A Global Health recusou a busca; com id que veio da lista, não é o esperado.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana não confirma a marcação.",
+        "bloqueado": "Sem agendamento na lista não há id para detalhar."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -485,6 +1026,29 @@
       "chamada": "POST /horarios/reagendar",
       "tipo": "escrita",
       "promessa": "Troca o horário de um agendamento.",
+      "essencial": "Troca o horário sem o paciente precisar ligar para a central.",
+      "depende_de": [
+        {
+          "capacidade": "listar_agendamentos",
+          "dado": "o id do agendamento"
+        },
+        {
+          "capacidade": "horarios",
+          "dado": "o novo idHorario"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "IT_AGENDA_CENTRAL: libera um horário e preenche outro",
+        "tela": "Soul, agenda central",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md (se a API usa o TP_SITUACAO ainda é a confirmar)"
+      },
+      "falha": {
+        "vazio": "Escrita não devolve lista: o equivalente ao vazio é aceitar sem devolver o novo horário.",
+        "erro": "A Global Health recusou; enquanto a marcação recusar todo convênio (pergunta 24), não há o que remarcar.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana confere a lista antes de tentar de novo.",
+        "bloqueado": "Escrita nunca roda pelo Mapa (ADR-0038); grava no Soul e fica para a bancada."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
@@ -504,6 +1068,25 @@
       "chamada": "DELETE /agendamentos/{id}",
       "tipo": "escrita",
       "promessa": "Cancela um agendamento.",
+      "essencial": "Libera o horário quando o paciente desiste, devolvendo a vaga para outro e reduzindo a falta.",
+      "depende_de": [
+        {
+          "capacidade": "listar_agendamentos",
+          "dado": "o id do agendamento"
+        }
+      ],
+      "origem_soul": {
+        "tabela": "IT_AGENDA_CENTRAL (TP_SITUACAO C, cancelado)",
+        "tela": "Soul, agenda central",
+        "selo": "hipotese",
+        "fonte": "dicionario-colunas.md (cancelamento como TP_SITUACAO C, a confirmar)"
+      },
+      "falha": {
+        "vazio": "Escrita não devolve lista: o equivalente ao vazio é aceitar sem confirmar o cancelamento.",
+        "erro": "A Global Health recusou; com id que não veio da lista, é o esperado.",
+        "fora_do_ar": "A homologação não respondeu no tempo limite; a Ana confere a lista para saber se cancelou.",
+        "bloqueado": "Escrita nunca roda pelo Mapa (ADR-0038); grava no Soul e fica para a bancada."
+      },
       "ferramenta_ana": null,
       "ligada": false,
       "chamada_pelo_prompt": false,
