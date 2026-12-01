@@ -764,3 +764,26 @@ def test_cadeia_d_passa_o_id_da_especialidade_adiante_e_devolve_um_resultado_por
     for caminho in ("/prestadores", "/convenios", "/agendas/v2", "/horarios/68754/instrucoes"):
         assert pedidos_de(gh, caminho)[0][2]["idItemAgendamento"] == ["1843"], caminho
     assert res["elos"][2]["especialidade_da_cadeia"] == "Consulta Cardiologica"
+
+
+def test_cadeia_para_no_primeiro_elo_vazio_e_diz_qual_e_por_que(gh, historico):
+    gh.rotas["GET /agendas/v2"] = (200, {"diasPesquisados": 14, "agendas": []}, 0)
+
+    r = rodar("cadeia", "D", base=gh.base, historico=historico)
+    assert r.returncode == 0, r.stderr
+    res = saida(r)
+
+    assert res["parou_em"] == "horarios"
+    assert res["motivo"] == "nenhum horário livre nos próximos 14 dias"
+    assert [e["capacidade"] for e in res["elos"]] == CADEIA_D[:5]
+    assert res["elos"][-1]["estado"] == "vazio" and res["elos"][-1]["cor"] == "amarelo"
+    assert not pedidos_de(gh, "/consultas/tipos") and not pedidos_de(gh, "/horarios/68754/instrucoes")
+
+
+def test_cadeia_para_no_primeiro_elo_com_erro(gh, historico):
+    res = saida(rodar("cadeia", "D", base=gh.base, historico=historico))
+
+    assert res["parou_em"] == "instrucoes_horario"
+    assert res["motivo"] == "Erro interno"
+    assert res["elos"][-1]["estado"] == "erro" and res["elos"][-1]["status"] == 500
+    assert not pedidos_de(gh, "/consultas/tipos")

@@ -671,6 +671,9 @@ def cmd_cadeia(cadeia_id):
             res = LEITURAS[cap_id][0](gh, ctx)
         elos.append({"capacidade": cap_id, "chamada": caps[cap_id]["chamada"], **res,
                      "cor": CORES[res["estado"]], "ids": ids_da_cadeia(ctx)})
+        if caps[cap_id]["tipo"] == "leitura" and res["estado"] != "ok":
+            parou_em, motivo = cap_id, res["faltou"]
+            break
     emitir({"cadeia": cadeia["id"], "nome": cadeia["nome"], "parou_em": parou_em, "motivo": motivo,
             "elos": elos})
 
