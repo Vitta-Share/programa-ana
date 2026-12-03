@@ -1,8 +1,6 @@
 ---
 name: ana-implementador
 description: "Implementa uma fatia (issue) da /onda-enxuta em worktree próprio: claim, TDD, PR aberto sem revisão interna, e termina. Não espera CI, não corrige revisão, não define versão; a Ana não tem deploy e a subida termina no merge."
-model: claude-opus-5-5
-effort: high
 tools: Bash, Read, Edit, Write, Grep, Glob, Skill
 isolation: worktree
 maxTurns: 200
